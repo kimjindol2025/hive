@@ -20,11 +20,11 @@
     [(= (length $name) 0) false]
     [(> (length $name) 64) false]
     ;; Check: only lowercase, digits, hyphens
-    [(not (regex-match? $name "^[a-z0-9-]+$")) false]
+    [(not (match $name "^[a-z0-9-]+$")) false]
     ;; Check: not starting with hyphen
-    [(= (string-index $name 0) "-") false]
+    [(= (str-slice $name 0 1) "-") false]
     ;; Check: not ending with hyphen
-    [(= (string-index $name (- (length $name) 1)) "-") false]
+    [(= (str-slice $name (- (length $name) 1) (length $name)) "-") false]
     [true true]))
 
 ;; ==================== REGISTRY OPERATIONS ====================
@@ -35,7 +35,7 @@
    Throws: REGISTRY_DIR_CREATE_FAILED if cannot create
   "
   (try
-    (fs:mkdir-p SERVICES_DIR)
+    (file-mkdir SERVICES_DIR)
     (catch [$e]
       (throw {:error "REGISTRY_DIR_CREATE_FAILED"
               :message (str "Cannot create " SERVICES_DIR ": " $e)}))))
@@ -86,12 +86,12 @@
    docs/
   "
   (do
-    (fs:mkdir-p (str $path "/frontend"))
-    (fs:mkdir-p (str $path "/backend"))
-    (fs:mkdir-p (str $path "/database"))
-    (fs:mkdir-p (str $path "/storage"))
-    (fs:mkdir-p (str $path "/tests"))
-    (fs:mkdir-p (str $path "/docs"))))
+    (file-mkdir (str $path "/frontend"))
+    (file-mkdir (str $path "/backend"))
+    (file-mkdir (str $path "/database"))
+    (file-mkdir (str $path "/storage"))
+    (file-mkdir (str $path "/tests"))
+    (file-mkdir (str $path "/docs"))))
 
 ;; ==================== MANIFEST GENERATION ====================
 

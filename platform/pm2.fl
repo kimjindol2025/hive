@@ -18,9 +18,9 @@
    Returns: {\"blog\": {...}, \"shop\": {...}}
   "
   (try
-    (if (fs:exists? PM2_REGISTRY)
-      (let [$content (file_read PM2_REGISTRY)]
-        (json_parse $content))
+    (if (file-exists? PM2_REGISTRY)
+      (let [$content (file-read PM2_REGISTRY)]
+        (json-parse $content))
       {})
     (catch [$e]
       (throw {:error "PM2_REGISTRY_READ_FAILED"
@@ -33,8 +33,8 @@
   "
   (try
     (do
-      (fs:mkdir-p SERVICES_DIR)
-      (file_write PM2_REGISTRY (json_stringify $registry)))
+      (file-mkdir SERVICES_DIR)
+      (file-write PM2_REGISTRY (json-stringify $registry)))
     (catch [$e]
       (throw {:error "PM2_REGISTRY_WRITE_FAILED"
               :message (str "Cannot write PM2 registry: " $e)}))))
@@ -52,9 +52,9 @@
     [(nil? $name) false]
     [(= (length $name) 0) false]
     [(> (length $name) 64) false]
-    [(not (regex-match? $name "^[a-z0-9-]+$")) false]
-    [(= (string-index $name 0) "-") false]
-    [(= (string-index $name (- (length $name) 1)) "-") false]
+    [(not (match $name "^[a-z0-9-]+$")) false]
+    [(= (str-slice $name 0 1) "-") false]
+    [(= (str-slice $name (- (length $name) 1) (length $name)) "-") false]
     [true true]))
 
 (defn validate-port [$port]
@@ -97,11 +97,8 @@
   "
   (try
     (let [$full-cmd (str PM2_COMMAND " " $command)
-          $result (shell_exec $full-cmd)]
-      (if (= (get $result "exit_code") 0)
-        (get $result "stdout")
-        (throw {:error "PM2_COMMAND_FAILED"
-                :message (get $result "stderr")})))
+          $result (shell-exec-stdout $full-cmd)]
+      $result)
     (catch [$e]
       (throw {:error "PM2_COMMAND_FAILED"
               :message (str $e)}))))
@@ -153,7 +150,7 @@
             :message (str "Invalid service name: " $service-name)}))
 
   ;; 2. Validate path exists
-  (if (not (fs:exists? $path))
+  (if (not (file-exists? $path))
     (throw {:error "PM2_PATH_NOT_FOUND"
             :message (str "Path not found: " $path)}))
 

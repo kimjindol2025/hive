@@ -22,9 +22,9 @@
    }
   "
   (try
-    (if (fs:exists? PORTS_REGISTRY)
-      (let [$content (file_read PORTS_REGISTRY)]
-        (json_parse $content))
+    (if (file-exists? PORTS_REGISTRY)
+      (let [$content (file-read PORTS_REGISTRY)]
+        (json-parse $content))
       {})
     (catch [$e]
       (throw {:error "PORTS_READ_FAILED"
@@ -37,8 +37,8 @@
   "
   (try
     (do
-      (fs:mkdir-p PORTS_DIR)
-      (file_write PORTS_REGISTRY (json_stringify $registry)))
+      (file-mkdir PORTS_DIR)
+      (file-write PORTS_REGISTRY (json-stringify $registry)))
     (catch [$e]
       (throw {:error "PORTS_WRITE_FAILED"
               :message (str "Cannot write port registry: " $e)}))))
