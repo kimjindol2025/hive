@@ -20,7 +20,7 @@
   "Setup: Create temp directory"
   (do
     (if (file-exists? TEST_SERVICES_DIR)
-      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] (print "⚠️ Setup cleanup warning: " (str $e)))))
     (file-mkdir TEST_SERVICES_DIR)))
 
 (defn teardown []
@@ -28,7 +28,7 @@
   (try
     (do
       (if (file-exists? TEST_SERVICES_DIR)
-        (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil))))
+        (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] (print "⚠️ Setup cleanup warning: " (str $e))))))
     (catch [$e]
       (print "⚠️  Teardown warning:" (str $e)))))
 
