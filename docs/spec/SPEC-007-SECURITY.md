@@ -73,6 +73,8 @@ SEC-FUTURE-5: Post-Quantum Cryptography
 
 ### HTTPS Enforcement
 
+**Status**: 🟢 Alpha v1.0에서 구현됨 (Canonical API 포함)
+
 ```
 ❌ HTTP 허용 금지
 ✅ HTTPS 필수 (TLS 1.2+)
@@ -86,22 +88,30 @@ SEC-FUTURE-5: Post-Quantum Cryptography
 
 ### Port Isolation
 
+**Status**: 🟡 Alpha에서 검증만 제공, v1.0에서 자동 격리 (SHOULD)
+
 ```
 규칙:
 - 각 서비스는 독립 포트 (40200-40299)
 - 포트 간 직접 통신 금지
 - API Gateway를 통해서만 통신
-- 방화벽 자동 설정
+- 방화벽 자동 설정 (v1.0+)
+
+Alpha: Port 충돌만 감지, 자동 격리는 v1.0
 ```
 
 ### Domain Management
 
+**Status**: 🔵 Future (v1.1+)
+
 ```
 규칙:
 - 각 서비스: subdomain.hive.service.example.com
-- 도메인 자동 생성
-- DNS 자동 설정
-- DNSSEC 자동 적용
+- 도메인 자동 생성 (v1.1+)
+- DNS 자동 설정 (v1.1+)
+- DNSSEC 자동 적용 (v1.1+)
+
+Alpha: 도메인 기능 미구현, 포트 기반 접근만
 ```
 
 ---
@@ -109,6 +119,8 @@ SEC-FUTURE-5: Post-Quantum Cryptography
 ## SEC-002: Authentication & Authorization
 
 ### JWT (JSON Web Tokens)
+
+**Status**: 🟢 Alpha v1.0에서 구현됨 (Canonical API 포함)
 
 ```
 규칙:
@@ -126,15 +138,21 @@ SEC-FUTURE-5: Post-Quantum Cryptography
 
 ### Session Management
 
+**Status**: 🟡 Alpha에서 기본값만, v1.0에서 완전 지원 (SHOULD)
+
 ```
 규칙:
 - 세션 쿠키: HttpOnly + Secure + SameSite=Strict
 - 세션 저장소: 서비스별 격리된 Redis/Memory
 - 중복 로그인 방지
 - 동시 세션 제한 (기본 3개)
+
+Alpha: 기본값 제공, v1.0: 커스터마이징 가능
 ```
 
 ### Role-Based Access Control (RBAC)
+
+**Status**: 🟡 v1.0 Release부터 완전 지원 (SHOULD)
 
 ```
 기본 역할:
@@ -147,6 +165,8 @@ SEC-FUTURE-5: Post-Quantum Cryptography
   (if (not (has-role? $req "admin"))
     (error 403 "Forbidden")
     (process-request $req)))
+
+Alpha: 없음, v1.0: 기본 3개 역할 자동 생성
 ```
 
 ---
@@ -248,6 +268,8 @@ OK:
 
 ### Rate Limiting
 
+**Status**: 🟡 v1.0 Release부터 기본값 제공 (SHOULD)
+
 ```
 기본:
 - 동일 IP: 100 requests/minute
@@ -257,6 +279,8 @@ OK:
 규칙:
 (route.middleware rate-limit-middleware)
 ;; 자동으로 초과 시 429 응답
+
+Alpha: 미구현, v1.0: 기본값 자동 적용
 ```
 
 ### API Key Management

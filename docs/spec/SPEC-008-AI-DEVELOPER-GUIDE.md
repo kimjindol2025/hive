@@ -170,11 +170,11 @@ task, workflow, startup 등에서는 사용 불가 (nil 반환).
 (route.post "/upload" (fn [$req]
   (let [file (get $req "file")
         path (str "/uploads/" (uuid) "-" (get file "name"))]
-    (storage.upload path (get file "content"))
-    (server_json {
-      "url" (storage.url path)
-      "path" path
-    }))))
+    (let [$result (storage.upload "tenant-1" path (get file "content"))]
+      (server_json {
+        "url" (get $result "url")  ;; storage.upload 반환값에서 :url 추출
+        "path" path
+      })))))
 ```
 
 ---
@@ -212,19 +212,48 @@ task, workflow, startup 등에서는 사용 불가 (nil 반환).
   (db.delete-where "logs" {"created_at <" (date-sub (today) 30)})
   ) "0 2 * * *")
 
-;; 즉시 실행 후 대기
+;; ✅ 올바른 패턴: task ID 반환 (blocking 없음)
 (route.post "/import" (fn [$req]
   (let [task-id (task.create "manual-import" process-import)]
-    (let [result (task.wait task-id)]
-      (server_json {"result" result})))))
+    (server_json {
+      "task-id" task-id
+      "status-url" (str "/import/" task-id)
+    }))))
+
+;; 상태 확인 (나중에)
+(route.get "/import/:id" (fn [$req]
+  (let [status (monitor.logs (get $req "id"))]
+    (server_json status))))
 ```
 
-**주의**: 장시간 실행 작업은 `task.wait()`으로 대기하지 말 것. 대신 task ID를 반환하고 나중에 상태 조회.
+**주의**: 
+- ⚠️ Alpha에서는 `task.wait()` 권장하지 않음
+- ✅ v1.0부터 지원 (동기식 작업에만 사용)
+- 긴 작업은 항상 task ID 반환 후 비동기 처리
 
 ---
 
-## 패턴 6: 실시간 (WebSocket)
+## 패턴 6: 실시간 (HTTP Polling)
 
+**Status**: 🔵 WebSocket은 v1.1에서 지원 (현재는 HTTP Polling 사용)
+
+```fl
+;; ❌ Alpha에서 불가능 (아직)
+;; (route.ws "/chat" ...)
+
+;; ✅ Alpha에서 사용 가능: HTTP Polling
+(route.get "/chat/messages" (fn [$req]
+  (let [last-id (get (get $req "query") "since" "0")
+        messages (db.query 
+          "SELECT * FROM messages WHERE id > ? ORDER BY created_at DESC LIMIT 50"
+          [last-id])]
+    (server_json messages))))
+
+;; 클라이언트는 매 1초마다 폴링
+;; setInterval(() => fetch('/chat/messages?since=' + lastId), 1000)
+```
+
+**v1.1 이후** (WebSocket 지원):
 ```fl
 (route.ws "/chat" (fn [$ws]
   (ws.on "message" (fn [$msg]
@@ -236,28 +265,57 @@ task, workflow, startup 등에서는 사용 불가 (nil 반환).
 
 ---
 
-## 패턴 7: 트랜잭션
+## 패턴 7: 안전한 다중 작업 (수동 롤백)
 
+**Status**: 🔵 db.transaction은 v1.1에서 지원 (현재는 수동 롤백 사용)
+
+```fl
+;; ❌ Alpha에서 불가능
+;; (db.transaction (fn [] ...))
+
+;; ✅ Alpha에서 사용 가능: 수동 롤백
+(route.post "/transfer" (fn [$req]
+  (let [from-id "user-1"
+        to-id "user-2"
+        amount 100
+        from-balance (get-balance from-id)
+        to-balance (get-balance to-id)]
+    
+    ;; 1. 사전 검증
+    (if (< from-balance amount)
+      (error 400 "Insufficient balance")
+      
+      ;; 2. from 차감
+      (let [$update1 (db.update "accounts" 
+        {"balance" (- from-balance amount)} 
+        from-id)]
+        
+        ;; 3. to 증가
+        (let [$update2 (db.update "accounts"
+          {"balance" (+ to-balance amount)}
+          to-id)]
+          
+          ;; 4. 로그 기록
+          (if (error? $update2)
+            (do
+              ;; 롤백: from 복원
+              (db.update "accounts" 
+                {"balance" from-balance} 
+                from-id)
+              (error 500 "Transfer failed"))
+            (db.insert "transactions" {
+              "from" from-id
+              "to" to-id
+              "amount" amount
+            }))))))))
+```
+
+**v1.1 이후** (트랜잭션 지원):
 ```fl
 (route.post "/transfer" (fn [$req]
   (db.transaction (fn []
-    (let [from-id "user-1"
-          to-id "user-2"
-          amount 100]
-      ;; 1. from 차감
-      (db.update "accounts" 
-        {"balance" (- (get-balance from-id) amount)} 
-        from-id)
-      ;; 2. to 증가
-      (db.update "accounts"
-        {"balance" (+ (get-balance to-id) amount)}
-        to-id)
-      ;; 3. 로그 기록
-      (db.insert "transactions" {
-        "from" from-id
-        "to" to-id
-        "amount" amount
-      })))))
+    ;; 원자적 실행 보장
+    ...))))
 ```
 
 ---
