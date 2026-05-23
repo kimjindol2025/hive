@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "Alpha Phase 1 - STEP-005 Capability Matrix 완료, STEP-006 준비"
-  progress: "명세 100% (SPEC 1-8 + CANONICAL-API) → 구현 준비 (STEP-006)"
+  current: "Alpha Phase 1 - STEP-006 Runtime Architecture 완료, MVP 구현 시작"
+  progress: "명세 100% (SPEC 1-9 + CANONICAL-API + Capability Matrix) → MVP 구현 (STEP-007)"
 }
 
 FIXED {
@@ -20,10 +20,10 @@ FAILURE {
 }
 
 NEXT {
-  step: "STEP-006: Alpha Runtime Architecture"
-  task: "구현 경로 정의 — 파일 구조, 포트 관리, DB 초기화 절차"
-  target_date: "2026-05-24"
-  blockers: "없음 (명세 완성, Capability Matrix 정렬 완료)"
+  step: "STEP-007: service.create() MVP"
+  task: "포트 할당 + 폴더 생성 + 메타데이터 저장 구현"
+  target_date: "2026-05-25~26"
+  blockers: "없음 (Runtime Architecture 설계 완료)"
 }
 
 ---
@@ -51,7 +51,7 @@ NEXT {
 - [✅] SPEC-006: Security Model (5계층 격리, 보안 검증)
 - [✅] SPEC-007: Security Features (보안 기능 목록)
 - [✅] SPEC-008: AI Developer Guide (개발자용 가이드)
-- [✅] SPEC-009: Deploy Pipeline (배포 4단계 프로세스)
+- [✅] SPEC-009: Alpha Runtime Architecture (6개 섹션, 구현 설계 기준)
 
 ### 사용 가이드
 - [⏳] README.md (플랫폼 개요)
