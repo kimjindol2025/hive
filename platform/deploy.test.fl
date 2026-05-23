@@ -125,14 +125,16 @@
                "port" 40202
              }))
 
-  ;; This will fail without PM2, but we test the structure
+  ;; Without PM2, deploy.run will fail during pm2-start
   (try
-    (let [$result (deploy.run (str TEST_SERVICES_DIR "/test-app"))]
-      ;; In test env without PM2, expect failure but structure is tested
-      )
+    (do
+      (let [$result (deploy.run (str TEST_SERVICES_DIR "/test-app"))]
+        ;; If we reach here, deployment failed (expected without PM2)
+        (throw {:error "TEST_FAILED" :message "Should have failed without PM2"})))
     (catch [$e]
-      ;; Expected in test environment
-      (assert (not (nil? (get $e "error"))) "error should have error code")))))
+      ;; Verify error structure is proper
+      (assert (not (nil? (get $e "error"))) "error should have error code")
+      (assert (not (nil? (get $e "message"))) "error should have message")))))
 
 ;; Test 10: Deploy status (empty)
 (test "deploy.status: empty" (fn []
