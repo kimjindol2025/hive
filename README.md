@@ -51,23 +51,31 @@
 
 ---
 
-## 🎯 STEP-009 운영 게이트
+## 🎯 STEP-009 운영 게이트 (P0-A5 진행중)
 
-**다음 단계**: Mini E2E 검증
+**상태**: Mini E2E 실행 성공 ✅
+
+### 완료된 검증 (P0-A1 ~ P0-A4)
+
+| Phase | 내용 | 결과 |
+|-------|------|------|
+| P0-A1 | try-catch 정규화 (`catch [e]` 통일) | ✅ 완료 |
+| P0-A2 | load 순서 고정 | ✅ 검증 |
+| P0-A3 | 환경 충돌 제거 | ✅ 정정 |
+| P0-A4 | Runtime Smoke Test | ✅ 성공 |
+
+### 현재 실행 (P0-A5)
 
 ```
-service-create "test-app" "Test App"
-  ↓
-port.allocate "test-app"
-  ↓
-pm2-start "test-app" /path 40200
-  ↓
-pm2-status
-  ↓
-pm2-stop "test-app"
+✅ service.fl 로드
+✅ port.fl 로드  
+✅ pm2.fl 로드
+✅ service.create 실행 성공
+
+⚠️  다음: pm2-start 실행 게이트 (환경 필요)
 ```
 
-**증빙**: 실행 로그 확보 시 STEP-009 FINAL PASS 승격
+**증빙**: platform/STEP-009-MINI-E2E.fl 성공 실행 로그
 
 ---
 
