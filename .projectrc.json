@@ -1,0 +1,135 @@
+{
+  "name": "Hive Platform",
+  "version": "0.1.0-alpha",
+  "description": "AI-Native Service Operating System — 플랫폼 명세 및 구현",
+  "status": "in_progress",
+  "phase": "Alpha Phase 1",
+  "language": "FreeLang v11.6.19",
+
+  "metadata": {
+    "type": "platform",
+    "purpose": "AI가 5분 안에 서비스를 만들고 배포할 수 있는 완전 자동화된 플랫폼",
+    "is_multitenant": true,
+    "has_port": false,
+    "note": "플랫폼 자체는 포트 미할당. 각 테넌트가 40101~43000 범위에서 자동할당"
+  },
+
+  "structure": {
+    "docs": "명세서 및 가이드 (8개 SPEC + INDEX + 가이드)",
+    "platform": "핵심 플랫폼 구현 (service.*, route.*, db.*, deploy 등)",
+    "templates": "7개 기본 템플릿 (blog, shop, chat, crm, dashboard, api-gateway, agent)",
+    "runtime": "런타임 관련 코드 (isolation, monitoring, lifecycle)",
+    "scripts": "자동화 스크립트 (배포, 검증, 마이그레이션)",
+    "tests": "플랫폼 테스트 (단위, 통합, E2E)",
+    "tools": "빌드/배포 도구"
+  },
+
+  "entry": "platform/platform.fl",
+
+  "dependencies": [
+    "FreeLang v11.6.19",
+    "Linux kernel (namespace, cgroup)",
+    "PM2 (프로세스 관리)",
+    "MariaDB (optional, SQLite 기본)"
+  ],
+
+  "specifications": {
+    "SPEC-001": "Platform Charter (비전 & 원칙)",
+    "SPEC-002": "Platform Architecture (설계)",
+    "SPEC-003": "Project Layout (구조)",
+    "SPEC-004": "Platform API (API 정의) ⭐ Canonical",
+    "SPEC-005": "Template Specification (7개 템플릿)",
+    "SPEC-006": "Deploy Pipeline (배포 프로세스)",
+    "SPEC-007": "Security (보안 기능)",
+    "SPEC-008": "AI Developer Guide (개발자 가이드)",
+    "CANONICAL-API": "Official API Reference (공식 API 정의)"
+  },
+
+  "status_tracking": {
+    "STEP-001": "✅ SPEC 작성 (1-8) — 4000줄 + 4개 가이드 완성",
+    "STEP-002": "✅ SPEC 검수 및 수정 (Fix-A/B/C) — 번호/명확도/예제 정정",
+    "STEP-003": "✅ SPEC-006 Deploy Pipeline 승인 — 8단계 배포 프로세스 정의 확정",
+    "STEP-004": "✅ SPEC-006 최종 검수 및 승인 — MUST-1~5, SHOULD-1~3, FUTURE-1~3 분류",
+    "STEP-005": "✅ Capability Matrix 재정렬 — 4-stage × 7-category × 5-field 완성",
+    "STEP-006": "📋 Alpha Runtime Architecture (다음)",
+    "STEP-007": "📋 service.create() 구현",
+    "STEP-008": "📋 deploy() 구현",
+    "STEP-009": "📋 blog-basic Template MVP",
+    "STEP-010": "📋 End-to-End Demo"
+  },
+
+  "roadmap": {
+    "Alpha Phase 1": {
+      "status": "in_progress",
+      "target": "2026-06-15",
+      "items": [
+        "✅ SPEC 완성 (모든 명세)",
+        "⏳ platform.fl 구현",
+        "⏳ 7개 템플릿 구현",
+        "⏳ 첫 배포 테스트"
+      ]
+    },
+    "Alpha Phase 2": {
+      "status": "planned",
+      "target": "2026-07-15",
+      "items": [
+        "여러 테넌트 동시 실행 검증",
+        "격리 메커니즘 검증",
+        "모니터링 시스템 완성",
+        "자동 복구 시스템"
+      ]
+    },
+    "Beta Phase": {
+      "status": "planned",
+      "target": "2026-09-15",
+      "items": [
+        "확장성 테스트 (100+개 테넌트)",
+        "성능 최적화",
+        "보안 감시 인증",
+        "마케팅 준비"
+      ]
+    },
+    "v1.0 Release": {
+      "status": "planned",
+      "target": "2026-12-15",
+      "items": [
+        "프로덕션 배포",
+        "공식 출시"
+      ]
+    }
+  },
+
+  "team": {
+    "architect": "Jindol Kim",
+    "primary_ai": "Claude",
+    "collaboration_model": "Human (기획/핵심) + AI (구현/자동화)"
+  },
+
+  "ports": {
+    "reserved_system": "40000-40100",
+    "assigned_tenants": "40101-40999",
+    "reserved_v10": "43000-49999",
+    "note": "실제 테넌트는 포트 자동할당 (40101부터 순차)"
+  },
+
+  "database": {
+    "platform_db": "sqlite or mariadb",
+    "tenant_db": "개별 sqlite or 공유 mariadb schema",
+    "location": "/data/services"
+  },
+
+  "commands": {
+    "validate-spec": "모든 SPEC 문서 검증",
+    "build-platform": "platform.fl 컴파일",
+    "test-isolation": "멀티테넌트 격리 테스트",
+    "deploy-template": "템플릿 배포 테스트",
+    "full-test": "전체 E2E 테스트"
+  },
+
+  "notes": {
+    "critical": "모든 작업은 AIRC 시스템에 기록 (블로그 + 메모리 대체)",
+    "freeze": "Phase 2 시작 전에 모든 SPEC 확정",
+    "no_breaking_changes": "Alpha 중에도 SPEC 변경은 신중히",
+    "documentation_first": "구현 전에 명세 우선"
+  }
+}
