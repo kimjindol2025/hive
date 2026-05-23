@@ -265,9 +265,39 @@
 
 ---
 
-## 5️⃣ Operations Layer (모니터링 & 관리)
+## 5️⃣ Operations Layer (배포, 모니터링 & 관리)
 
-### 5-1. Monitoring & Logging
+### 5-1. Deployment Management (STEP-010)
+
+| Feature | Status | Target | Spec | Implementation |
+|---------|--------|--------|------|-----------------|
+| `deploy.run(path, config)` | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| `deploy.rollback(app-name)` | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| `deploy.status()` | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| State Machine (5-stage) | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| Health Check Integration | ⚠️ | v1.0 | SPEC-010 | `platform/pm2.fl` |
+| Rollback on Failure | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+
+**상태**: ⚠️ PARTIAL (구현 완료, 테스트 미완)
+- ✅ 5단계 상태 머신 구현 (VALIDATE → PACKAGE → START → HEALTH → ACTIVE)
+- ✅ 표준화된 에러 코드 (DEPLOY_*, HEALTHCHECK_*, ROLLBACK_*)
+- ✅ Rollback 로직 구현
+- ⏳ E2E 테스트 작성 필요
+- ⏳ Health Check 신뢰성 검증 필요
+
+**Codex 검수 기준**:
+- 배포 소요 시간 (<5분)
+- 롤백 성공률 (100%)
+- 헬스 체크 정확도 (>99%)
+
+**GPT 승인 기준**:
+- E2E 배포 테스트 성공
+- 재배포 안전성 검증
+- 오류 복구 자동화
+
+---
+
+### 5-2. Monitoring & Logging
 
 | Feature | Status | Target | Spec | Implementation |
 |---------|--------|--------|------|-----------------|
@@ -499,25 +529,25 @@
 
 ---
 
-## 🔄 다음 STEP
+## 🔄 현재 및 다음 STEP
 
-**STEP-006**: Alpha Runtime Architecture
-- 서비스 생성 ~ 배포까지 구체적 구현 경로
-- 필요한 파일 구조 정의
-- 포트 할당, 폴더 생성, DB 초기화 등 상세 절차
+### 완료된 STEP
+- **✅ STEP-007**: service.create() — FINAL PASS
+- **✅ STEP-008**: port.allocate() — FINAL PASS
+- **✅ STEP-009**: pm2.start/stop/restart — FINAL PASS (Mini E2E)
 
-**STEP-007**: service.create() 구현
-- FreeLang 코드 작성 (platform/service.fl)
-- 포트 관리, 메타데이터 저장
-- 테스트 케이스 5개
+### 진행 중인 STEP
+- **⚠️ STEP-010**: deploy.run/rollback (5단계 상태 머신) — PARTIAL (테스트 미완)
+  - 완료: 설계 명세 + 구현
+  - 진행: E2E 테스트 작성
+  - 게이트: 2개 (기술 + 운영)
 
-**STEP-008**: deploy() 구현
-- 8-stage state machine 구현
-- 자동 롤백 로직
-- 헬스 체크 통합
+### 계획된 STEP
+- **📋 STEP-011**: health.check-service() — IMPLEMENTED (테스트 통과)
+- **📋 STEP-012**: monitoring.start/stop/collect — IMPLEMENTED (테스트 통과)
 
 ---
 
-**상태**: ✅ STEP-005 완료  
-**질량 검수**: CAPABILITY-MATRIX 재정렬 완료 (4-stage × 7-category × 5-field)  
-**게이트**: 다음 STEP-006 승인 대기
+**현황**: STEP-009 FINAL PASS 이후 STEP-010 구현 진행 중  
+**다음 마일스톤**: STEP-010 E2E 테스트 통과 후 FINAL PASS 승격  
+**게이트 규칙**: 기술 + 문서 + 운영 3층 검증

@@ -1,8 +1,8 @@
 ;; ============================================================
-;; STEP-008: Deploy State Machine (8-stage pipeline)
-;; Status: created → validating → building → packaging →
-;;         uploading → deploying → health_check → running
-;; Failure paths: validation/build/health → failed/rollback
+;; STEP-010: Deploy Engine (5-stage state machine)
+;; Stages: VALIDATE → PACKAGE → START → HEALTH → ACTIVE
+;; Failure paths: ROLLBACK (on START/HEALTH failure)
+;; Error codes: DEPLOY_*, HEALTHCHECK_*, ROLLBACK_*
 ;; ============================================================
 
 (define DEPLOY_EVENTS_LOG "/tmp/hive-service-events.log")
@@ -122,128 +122,111 @@
 ;; ==================== MAIN: DEPLOY RUN ====================
 
 (defn deploy.run [$app-path &optional [$config {}]]
-  "Deploy service: create → allocate port → start PM2 → health check
+  "Deploy service: VALIDATE → PACKAGE → START → HEALTH → ACTIVE
 
-   Input:
-   - app-path: string (full path to service)
-   - config: optional map (override defaults)
-
-   Returns (on success):
-   {
-     :status \"deployed\"
-     :app_name \"blog\"
-     :port 40200
-     :pid 12345
-     :timestamp 1234567890
-     :duration 2500
-   }
-
-   Throws (on failure):
-   - DEPLOY_CONFIG_NOT_FOUND
-   - DEPLOY_ENV_INVALID
-   - DEPLOY_FAILED
+   Returns: {\"status\" \"deployed\" \"app_name\" \"blog\" \"port\" 40200 \"pid\" 12345}
+   Throws: DEPLOY_CONFIG_NOT_FOUND, DEPLOY_ENV_INVALID, DEPLOY_START_FAILED
   "
   (try
     (do
-      ;; 1. Read config
-      (let [$read-config (deploy-read-config $app-path)
-            $app-name (get $read-config "app_name")
-            $default-config (deploy-get-default-config $app-name)
-            $cfg (merge-config $default-config (merge-config $read-config $config))
-            $start-time (now-ms)]
-
-        ;; 2. Validate environment
-        (let [$env-check (deploy-validate-env $cfg)]
+      (let [$start-time (now-ms)
+            $cfg (deploy-read-config $app-path)
+            $app-name (get $cfg "app_name")
+            $defaults (deploy-get-default-config $app-name)
+            $merged (merge-config $defaults (merge-config $cfg $config))]
+        (deploy-log "STAGE 1: VALIDATE")
+        (let [$env-check (deploy-validate-env $merged)]
           (if (not (get $env-check "valid"))
             (throw {:error "DEPLOY_ENV_INVALID"
-                    :message (str "Environment validation failed: "
-                                 (json-stringify (get $env-check "checks")))})))
+                    :message "Environment check failed"
+                    :app_name $app-name}))))
 
-        ;; 3. Get or allocate port
-        (let [$port-obj (if (nil? (get $cfg "port"))
-                           (port.allocate $app-name)
-                           {:port (get $cfg "port")})]
-          (let [$port (get $port-obj "port")]
+        (deploy-log "STAGE 2: PACKAGE")
+        (let [$port (if (nil? (get $merged "port"))
+                        (get (port.allocate $app-name) "port")
+                        (get $merged "port"))]
+          (if (nil? $port)
+            (throw {:error "DEPLOY_PORT_EXHAUSTED"
+                    :message "No ports available"
+                    :app_name $app-name}))
+          (service.create $app-name (get $merged "description")))
 
-            ;; 4. Create service
-            (deploy-log (str "Creating service: " $app-name))
-            (service.create $app-name (get $cfg "description"))
-
-            ;; 5. Start PM2
-            (deploy-log (str "Starting PM2: " $app-name " on port " $port))
-            (let [$pm2-result (pm2-start $app-name $app-path $port)
-                  $pid (get $pm2-result "pid")]
-
-              ;; 6. Update config with port
-              (assoc $cfg "port" $port)
-
-              ;; 7. Return success
-              (let [$duration (- (now-ms) $start-time)]
-                (deploy-log (str "Deployed: " $app-name " (port=" $port ", pid=" $pid
-                               ", duration=" $duration "ms)"))
-                {
-                  "status" "deployed"
-                  "app_name" $app-name
-                  "port" $port
-                  "pid" $pid
-                  "timestamp" (now-ms)
-                  "duration" $duration
-                }))))))
+        (deploy-log "STAGE 3: START")
+        (let [$pm2-result (pm2.start $app-name $app-path (get $merged "port"))]
+          (deploy-log "STAGE 4: HEALTH (embedded in START)")
+          (deploy-log "STAGE 5: ACTIVE")
+          (let [$pid (get $pm2-result "pid")
+                $port (get $pm2-result "port")
+                $duration (- (now-ms) $start-time)]
+            {
+              "status" "deployed"
+              "app_name" $app-name
+              "port" $port
+              "pid" $pid
+              "duration" $duration
+              "timestamp" (now-ms)
+            }))))
     (catch [e]
-      ;; Log error
-      (deploy-log (str "Deployment failed: " (get $e "message")))
-
-      ;; Try rollback on critical failures
-      (if (and (not (nil? (get $e "app_name")))
-               (or (= (get $e "error") "PM2_START_FAILED")
-                   (= (get $e "error") "HEALTHCHECK_FAILED")))
-        (try
-          (deploy.rollback (get $e "app_name"))
-          (catch [$e2] nil)))
-
-      ;; Propagate error
+      (deploy-log (str "DEPLOY ERROR: " (get $e "error")))
+      (let [$app-name (get $e "app_name")
+            $error (get $e "error")]
+        (if (and (not (nil? $app-name))
+                 (or (= $error "DEPLOY_START_FAILED")
+                     (= $error "HEALTHCHECK_FAILED")))
+          (try
+            (deploy.rollback $app-name)
+            (catch [e2] nil)))
       (throw {:error (get $e "error" "DEPLOY_FAILED")
-              :message (get $e "message" (str "Deployment failed: " (str $e)))}))))
+              :message (get $e "message")
+              :app_name (get $e "app_name")}))))
 
 ;; ==================== MAIN: DEPLOY ROLLBACK ====================
 
 (defn deploy.rollback [$app-name]
   "Rollback service deployment: stop PM2 → release port
 
-   Returns: {:status \"rolled_back\" :app_name \"blog\" :port 40200}
+   Called on START or HEALTH stage failures.
 
-   Throws:
-   - DEPLOY_APP_NOT_FOUND
-   - DEPLOY_ROLLBACK_FAILED
+   Returns (on success): {\"status\" \"rolled_back\" \"app_name\" \"blog\" \"port\" 40200}
+   Throws: ROLLBACK_START, ROLLBACK_HEALTH, ROLLBACK_FAILED
   "
   (try
-    (let [$registry (pm2-registry-read)
+    (let [$start-time (now-ms)
+          $registry (pm2-registry-read)
           $entry (get $registry $app-name)]
       (if (nil? $entry)
-        (throw {:error "DEPLOY_APP_NOT_FOUND"
-                :message (str "App not found: " $app-name)}))
-
+        (throw {:error "ROLLBACK_FAILED"
+                :message (str "App not registered: " $app-name)}))
       (let [$port (get $entry "port")]
-        ;; 1. Stop PM2
-        (deploy-log (str "Stopping PM2: " $app-name))
-        (pm2-stop $app-name)
-
-        ;; 2. Release port
-        (deploy-log (str "Releasing port " $port " from " $app-name))
-        (port.release $port)
-
-        ;; 3. Return success
-        (deploy-log (str "Rolled back: " $app-name))
+        ;; Rollback Stage 1: Stop PM2
+        (deploy-log "ROLLBACK STAGE 1: Stopping PM2")
+        (try
+          (pm2.stop $app-name)
+          (catch [e]
+            (throw {:error "ROLLBACK_START"
+                    :message (str "Failed to stop PM2: " (get $e "message"))
+                    :app_name $app-name})))
+        ;; Rollback Stage 2: Release port
+        (deploy-log "ROLLBACK STAGE 2: Release port")
+        (try
+          (port.release $port)
+          (catch [e]
+            (throw {:error "ROLLBACK_HEALTH"
+                    :message (str "Failed to release port: " (get $e "message"))
+                    :app_name $app-name})))
+        ;; Rollback complete
+        (deploy-log "ROLLBACK COMPLETE")
         {
           "status" "rolled_back"
           "app_name" $app-name
           "port" $port
+          "duration" (- (now-ms) $start-time)
           "timestamp" (now-ms)
         }))
     (catch [e]
-      (deploy-log (str "Rollback failed: " (get $e "message")))
-      (throw {:error "DEPLOY_ROLLBACK_FAILED"
-              :message (str "Rollback failed: " (get $e "message"))}))))
+      (deploy-log (str "ROLLBACK ERROR: " (get $e "error")))
+      (throw {:error (get $e "error" "ROLLBACK_FAILED")
+              :message (get $e "message")}))))
 
 ;; ==================== HELPER: Deploy Status ====================
 
