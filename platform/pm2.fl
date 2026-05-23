@@ -1,0 +1,367 @@
+;; ============================================================
+;; STEP-009: PM2 Integration (Process Manager)
+;; Service deployment + process lifecycle management
+;; ============================================================
+
+(define PM2_REGISTRY "./services/.pm2-registry.json")
+(define PM2_COMMAND "/home/kimjin/.npm-global/bin/pm2")
+(define PM2_START_TIMEOUT 10000)      ;; 10 seconds
+(define PM2_HEALTH_CHECK_TIMEOUT 5000) ;; 5 seconds
+(define PM2_HEALTH_RETRIES 3)         ;; Retry 3 times
+(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+
+;; ==================== REGISTRY OPERATIONS ====================
+
+(defn pm2-registry-read []
+  "Read PM2 registry
+
+   Returns: {\"blog\": {...}, \"shop\": {...}}
+  "
+  (try
+    (if (fs:exists? PM2_REGISTRY)
+      (let [$content (file_read PM2_REGISTRY)]
+        (json_parse $content))
+      {})
+    (catch [$e]
+      (throw {:error "PM2_REGISTRY_READ_FAILED"
+              :message (str "Cannot read PM2 registry: " $e)}))))
+
+(defn pm2-registry-write [$registry]
+  "Write PM2 registry to disk
+
+   Throws: PM2_REGISTRY_WRITE_FAILED
+  "
+  (try
+    (do
+      (fs:mkdir-p SERVICES_DIR)
+      (file_write PM2_REGISTRY (json_stringify $registry)))
+    (catch [$e]
+      (throw {:error "PM2_REGISTRY_WRITE_FAILED"
+              :message (str "Cannot write PM2 registry: " $e)}))))
+
+(defn pm2-registry-exists? [$service-name]
+  "Check if service exists in PM2 registry"
+  (let [$registry (pm2-registry-read)]
+    (not (nil? (get $registry $service-name)))))
+
+;; ==================== VALIDATION ====================
+
+(defn validate-service-name [$name]
+  "Validate service name: lowercase, alphanumeric, hyphens only"
+  (cond
+    [(nil? $name) false]
+    [(= (length $name) 0) false]
+    [(> (length $name) 64) false]
+    [(not (regex-match? $name "^[a-z0-9-]+$")) false]
+    [(= (string-index $name 0) "-") false]
+    [(= (string-index $name (- (length $name) 1)) "-") false]
+    [true true]))
+
+(defn validate-port [$port]
+  "Validate port number is in valid range"
+  (and (>= $port 40200) (<= $port 40999)))
+
+;; ==================== HEALTH CHECK ====================
+
+(defn healthcheck-port [$port $retries]
+  "Check if service responds to health check
+
+   Returns: true if healthy, false if all retries fail
+  "
+  (let [$max-retries (or $retries PM2_HEALTH_RETRIES)]
+    (loop [$i 0]
+      (if (>= $i $max-retries)
+        false
+        (try
+          (do
+            ;; Try to connect to /health endpoint
+            (let [$url (str "http://localhost:" $port "/health")
+                  $response (http-get $url)]
+              ;; Check if response status is 200
+              (if (= (get $response "status") 200)
+                true
+                (do
+                  (sleep 500)
+                  (recur (+ $i 1))))))
+          (catch [$e]
+            ;; Connection failed, retry
+            (sleep 500)
+            (recur (+ $i 1))))))))
+
+;; ==================== PM2 COMMAND EXECUTION ====================
+
+(defn shell-pm2 [$command]
+  "Execute pm2 command and return result
+
+   Throws: PM2_*_FAILED if command fails
+  "
+  (try
+    (let [$full-cmd (str PM2_COMMAND " " $command)
+          $result (shell_exec $full-cmd)]
+      (if (= (get $result "exit_code") 0)
+        (get $result "stdout")
+        (throw {:error "PM2_COMMAND_FAILED"
+                :message (get $result "stderr")})))
+    (catch [$e]
+      (throw {:error "PM2_COMMAND_FAILED"
+              :message (str $e)}))))
+
+;; ==================== PM2 STATUS PARSING ====================
+
+(defn parse-pm2-status-json [$json-str]
+  "Parse 'pm2 status --json' output to extract PID for a service
+
+   Returns: PID (number) or nil if not found
+  "
+  (try
+    (let [$data (json_parse $json-str)]
+      ;; PM2 status format: array of processes
+      ;; Each has: {\"name\": \"...\", \"pid\": 1234, \"status\": \"online\"}
+      (first
+        (map (fn [$proc] (get $proc "pid"))
+             (filter (fn [$proc]
+                      (= (get $proc "status") "online"))
+                    $data))))
+    (catch [$e]
+      nil)))
+
+;; ==================== MAIN: PM2 START ====================
+
+(defn pm2-start [$service-name $path $port]
+  "Start service via PM2, verify health, register in registry
+
+   Input:
+   - service-name: string (validated name)
+   - path: string (full path to executable)
+   - port: number (allocated port from port.allocate)
+
+   Returns (on success):
+   {:status \"started\" :service \"blog\" :pid 1234 :port 40200}
+
+   Throws (on failure):
+   - PM2_INVALID_SERVICE_NAME
+   - PM2_PATH_NOT_FOUND
+   - PM2_PORT_OUT_OF_RANGE
+   - PM2_START_FAILED
+   - PM2_START_TIMEOUT
+   - HEALTHCHECK_FAILED
+   - PM2_REGISTRY_WRITE_FAILED
+  "
+  ;; 1. Validate service name
+  (if (not (validate-service-name $service-name))
+    (throw {:error "PM2_INVALID_SERVICE_NAME"
+            :message (str "Invalid service name: " $service-name)}))
+
+  ;; 2. Validate path exists
+  (if (not (fs:exists? $path))
+    (throw {:error "PM2_PATH_NOT_FOUND"
+            :message (str "Path not found: " $path)}))
+
+  ;; 3. Validate port
+  (if (not (validate-port $port))
+    (throw {:error "PM2_PORT_OUT_OF_RANGE"
+            :message (str "Port out of range: " $port)}))
+
+  ;; 4. Check if already running
+  (if (pm2-registry-exists? $service-name)
+    (let [$entry (get (pm2-registry-read) $service-name)]
+      (if (= (get $entry "status") "running")
+        (throw {:error "PM2_ALREADY_RUNNING"
+                :message (str "Service already running: " $service-name)}))))
+
+  ;; 5. Start process via PM2
+  (let [$start-cmd (str "start " $path " --name " $service-name)
+        $status-output (try
+                         (shell-pm2 $start-cmd)
+                         (catch [$e]
+                           (throw {:error "PM2_START_FAILED"
+                                   :message (str "Failed to start service: " (str $e))})))]
+
+    ;; 6. Wait for process to appear in pm2 status
+    (let [$pid (try
+                 (loop [$attempts 0]
+                   (if (>= $attempts 20)  ;; 10 attempts × 500ms = 5 second max wait
+                     (throw {:error "PM2_START_TIMEOUT"
+                             :message (str "Process did not appear in pm2 status within timeout")})
+                     (do
+                       (let [$status-json (shell-pm2 "status --json")]
+                         (if-let [$pid (parse-pm2-status-json $status-json)]
+                           $pid
+                           (do
+                             (sleep 500)
+                             (recur (+ $attempts 1))))))))
+                 (catch [$e]
+                   (throw {:error "PM2_START_FAILED"
+                           :message (str "Could not verify process startup: " (str $e))})))]
+
+      ;; 7. Health check
+      (if (not (healthcheck-port $port PM2_HEALTH_RETRIES))
+        (throw {:error "HEALTHCHECK_FAILED"
+                :message (str "Health check failed for port " $port)}))
+
+      ;; 8. Register in PM2 registry
+      (let [$registry (pm2-registry-read)
+            $entry {
+              "service" $service-name
+              "port" $port
+              "path" $path
+              "status" "running"
+              "pid" $pid
+              "started_at" (now)
+            }
+            $updated (assoc $registry $service-name $entry)]
+        (pm2-registry-write $updated))
+
+      ;; 9. Return success
+      {
+        "status" "started"
+        "service" $service-name
+        "pid" $pid
+        "port" $port
+      })))
+
+;; ==================== MAIN: PM2 STOP ====================
+
+(defn pm2-stop [$service-name]
+  "Stop service via PM2, update registry
+
+   Returns: {:status \"stopped\" :service \"blog\"}
+
+   Throws:
+   - PM2_PROCESS_NOT_FOUND
+   - PM2_STOP_FAILED
+   - PM2_REGISTRY_WRITE_FAILED
+  "
+  ;; 1. Validate service exists in registry
+  (if (not (pm2-registry-exists? $service-name))
+    (throw {:error "PM2_PROCESS_NOT_FOUND"
+            :message (str "Service not found: " $service-name)}))
+
+  ;; 2. Stop via PM2
+  (try
+    (shell-pm2 (str "stop " $service-name))
+    (catch [$e]
+      (throw {:error "PM2_STOP_FAILED"
+              :message (str "Failed to stop service: " (str $e))})))
+
+  ;; 3. Update registry
+  (let [$registry (pm2-registry-read)
+        $entry (get $registry $service-name)
+        $updated-entry (assoc $entry "status" "stopped" "pid" nil)
+        $updated (assoc $registry $service-name $updated-entry)]
+    (pm2-registry-write $updated))
+
+  ;; 4. Return success
+  {
+    "status" "stopped"
+    "service" $service-name
+  })
+
+;; ==================== MAIN: PM2 RESTART ====================
+
+(defn pm2-restart [$service-name]
+  "Restart service via PM2 with health check
+
+   Returns: {:status \"running\" :service \"blog\"}
+
+   Throws:
+   - PM2_PROCESS_NOT_FOUND
+   - PM2_RESTART_FAILED
+   - HEALTHCHECK_FAILED
+   - PM2_REGISTRY_WRITE_FAILED
+  "
+  ;; 1. Validate service exists in registry
+  (if (not (pm2-registry-exists? $service-name))
+    (throw {:error "PM2_PROCESS_NOT_FOUND"
+            :message (str "Service not found: " $service-name)}))
+
+  ;; 2. Get port from registry
+  (let [$registry (pm2-registry-read)
+        $entry (get $registry $service-name)
+        $port (get $entry "port")]
+
+    ;; 3. Restart via PM2
+    (try
+      (shell-pm2 (str "restart " $service-name))
+      (catch [$e]
+        (throw {:error "PM2_RESTART_FAILED"
+                :message (str "Failed to restart service: " (str $e))})))
+
+    ;; 4. Health check
+    (if (not (healthcheck-port $port PM2_HEALTH_RETRIES))
+      (throw {:error "HEALTHCHECK_FAILED"
+              :message (str "Health check failed after restart on port " $port)}))
+
+    ;; 5. Update registry
+    (let [$updated-entry (assoc $entry "status" "running")
+          $updated (assoc $registry $service-name $updated-entry)]
+      (pm2-registry-write $updated))
+
+    ;; 6. Return success
+    {
+      "status" "running"
+      "service" $service-name
+    }))
+
+;; ==================== MAIN: PM2 STATUS ====================
+
+(defn pm2-status []
+  "Get status of all managed services
+
+   Returns:
+   {
+     \"blog\": {\"status\": \"running\", \"port\": 40200, \"pid\": 1234},
+     \"shop\": {\"status\": \"stopped\", \"port\": 40201, \"pid\": null}
+   }
+
+   Throws:
+   - PM2_STATUS_FAILED
+   - PM2_REGISTRY_READ_FAILED
+  "
+  (let [$registry (pm2-registry-read)]
+    ;; For Alpha v1.0, return registry directly
+    ;; Each entry has: service, port, path, status, pid, started_at
+    $registry))
+
+;; ==================== MAIN: PM2 LOGS ====================
+
+(defn pm2-logs [$service-name]
+  "Retrieve recent logs for a service (last 100 lines)
+
+   Returns:
+   {:service \"blog\" :lines [\"log1\" \"log2\" ...]}
+
+   Throws:
+   - PM2_PROCESS_NOT_FOUND
+   - PM2_LOGS_FAILED
+  "
+  ;; 1. Validate service exists in registry
+  (if (not (pm2-registry-exists? $service-name))
+    (throw {:error "PM2_PROCESS_NOT_FOUND"
+            :message (str "Service not found: " $service-name)}))
+
+  ;; 2. Get logs via PM2
+  (try
+    (let [$logs-output (shell-pm2 (str "logs " $service-name " --lines 100 --nostream"))
+          ;; Parse output: split by newline and filter empty lines
+          $lines (filter (fn [$line] (> (length $line) 0))
+                        (string-split $logs-output "\n"))]
+      {
+        "service" $service-name
+        "lines" $lines
+      })
+    (catch [$e]
+      (throw {:error "PM2_LOGS_FAILED"
+              :message (str "Failed to retrieve logs: " (str $e))}))))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  "start" pm2-start
+  "stop" pm2-stop
+  "restart" pm2-restart
+  "status" pm2-status
+  "logs" pm2-logs
+})
+
+(print "✅ pm2.fl loaded")
