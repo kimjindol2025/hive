@@ -1,18 +1,45 @@
 ;; ============================================================
-;; STEP-007: service.create() Tests
+;; STEP-007: service.create() Tests (with isolation)
 ;; ============================================================
 
 (load "./service.fl")
+
+;; Test isolation: Use temporary directory
+(define TEST_SERVICES_DIR "./test-services")
+(setenv "HIVE_SERVICES_DIR" TEST_SERVICES_DIR)
 
 (define test-count 0)
 (define test-passed 0)
 
 ;; ==================== TEST FRAMEWORK ====================
 
+(defn setup []
+  "Setup: Create temp directory and clear state"
+  (do
+    (if (fs:exists? TEST_SERVICES_DIR)
+      (fs:rm-rf TEST_SERVICES_DIR))
+    (fs:mkdir-p TEST_SERVICES_DIR)))
+
+(defn teardown []
+  "Teardown: Clean up temp directory"
+  (try
+    (if (fs:exists? TEST_SERVICES_DIR)
+      (fs:rm-rf TEST_SERVICES_DIR))
+    nil
+    (catch [$e]
+      (print "⚠️  Teardown warning:" (str $e)))))
+
 (defn test [$name $fn]
-  "Simple test runner"
+  "Test runner with isolation
+
+   Each test runs in isolation:
+   - Fresh temp directory
+   - Independent state
+   - Cleanup after
+  "
   (do
     (+= test-count 1)
+    (setup)
     (try
       (do
         ($fn)
@@ -20,20 +47,24 @@
         (print "✅ PASS:" $name))
       (catch [$e]
         (print "❌ FAIL:" $name)
-        (print "   Error:" (str $e))))))
+        (print "   Error:" (str (get $e "message" (str $e))))))
+    (teardown)))
 
 (defn assert [$condition $message]
-  "Assert condition is true"
+  "Assert condition is true, throw if false"
   (if (not $condition)
-    (throw $message)))
+    (throw {:error "ASSERTION_FAILED" :message $message})))
 
 ;; ==================== TESTS ====================
 
 ;; Test 1: Create service successfully
 (test "service.create: valid name" (fn []
-  (let [$result (service.create "test-blog" "Test Blog")]
-    (assert (= (get $result "status") "created") "status should be 'created'")
-    (assert (= (get $result "service") "test-blog") "service name should match"))))
+  (try
+    (let [$result (service.create "test-blog" "Test Blog")]
+      (assert (= (get $result "status") "created") "status should be 'created'")
+      (assert (= (get $result "service") "test-blog") "service name should match"))
+    (catch [$e]
+      (throw {:error "TEST_FAILED" :message (str "Expected success, got error: " (str $e))})))))
 
 ;; Test 2: Validate name - reject uppercase
 (test "validate-service-name: reject uppercase" (fn []
@@ -81,18 +112,34 @@
 
 ;; Test 9: Duplicate prevention
 (test "service.create: prevent duplicate" (fn []
-  (let [$service-name "test-duplicate"
-        $result1 (service.create $service-name "First")
-        $result2 (service.create $service-name "Second")]
-    (assert (= (get $result1 "status") "created") "first create should succeed")
-    (assert (= (get $result2 "status") "error") "second create should fail")
-    (assert (str_includes? (str (get $result2 "error")) "SERVICE_EXISTS") "error should mention duplicate"))))
+  (let [$service-name "test-duplicate"]
+    (try
+      (do
+        ;; First create should succeed
+        (let [$result1 (service.create $service-name "First")]
+          (assert (= (get $result1 "status") "created") "first create should succeed"))
 
-;; Test 10: Invalid names
+        ;; Second create should throw
+        (service.create $service-name "Second")
+
+        ;; If we reach here, test failed
+        (throw {:error "DUPLICATE_NOT_PREVENTED" :message "Duplicate create should have thrown"}))
+      (catch [$e]
+        ;; Verify it's the right error
+        (assert (= (get $e "error") "SERVICE_EXISTS")
+                (str "Expected SERVICE_EXISTS error, got: " (str $e)))))))
+
+;; Test 10: Invalid names throw error
 (test "service.create: reject invalid names" (fn []
-  (let [$result (service.create "Blog_App" "Invalid")]
-    (assert (= (get $result "status") "error") "should reject underscore")
-    (assert (str_includes? (str (get $result "error")) "SERVICE_INVALID_NAME") "error should mention invalid name"))))
+  (try
+    (do
+      (service.create "Blog_App" "Invalid")
+      ;; If we reach here, test failed
+      (throw {:error "INVALID_NOT_REJECTED" :message "Invalid name should have thrown"}))
+    (catch [$e]
+      ;; Verify it's the right error
+      (assert (= (get $e "error") "SERVICE_INVALID_NAME")
+              (str "Expected SERVICE_INVALID_NAME error, got: " (str $e)))))))
 
 ;; ==================== SUMMARY ====================
 

@@ -3,8 +3,9 @@
 ;; Create service directory + manifest + registry (FreeLang only)
 ;; ============================================================
 
-(define SERVICES_DIR "/hive/services")
-(define REGISTRY_FILE "/hive/services/.registry.json")
+;; Configuration: Can be overridden by environment or caller
+(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define REGISTRY_FILE (str SERVICES_DIR "/.registry.json"))
 
 ;; ==================== NAME VALIDATION ====================
 
@@ -41,11 +42,23 @@
       {})))
 
 (defn registry-write [$registry]
-  "Write services registry to disk"
-  (file_write REGISTRY_FILE (json_stringify $registry)))
+  "Write services registry to disk
+
+   Throws: REGISTRY_WRITE_FAILED if write fails
+  "
+  (try
+    (do
+      (registry-ensure-dir)
+      (file_write REGISTRY_FILE (json_stringify $registry)))
+    (catch [$e]
+      (throw {:error "REGISTRY_WRITE_FAILED"
+              :message (str "Cannot write registry: " $e)}))))
 
 (defn registry-exists? [$name]
-  "Check if service already exists in registry"
+  "Check if service already exists in registry
+
+   Throws: REGISTRY_READ_FAILED if registry corrupted
+  "
   (let [$registry (registry-read)]
     (not (nil? (get $registry $name)))))
 
@@ -91,25 +104,27 @@
    Usage:
    (service.create \"blog\" \"Blog Service\")
 
-   Returns:
-   {:status \"created\" :service \"blog\" :path \"/hive/services/blog\"}
+   Returns (on success):
+   {:status \"created\" :service \"blog\" :path \"/services/blog\"}
 
-   Errors:
-   - SERVICE_INVALID_NAME
-   - SERVICE_EXISTS
-   - SERVICE_CREATE_FAILED
+   Throws (on failure):
+   {:error \"SERVICE_INVALID_NAME\" :message \"...\"}
+   {:error \"SERVICE_EXISTS\" :message \"...\"}
+   {:error \"SERVICE_CREATE_FAILED\" :message \"...\"}
   "
-  (try
-    ;; 1. Validate name
-    (if (not (validate-service-name $name))
-      (error {:error "SERVICE_INVALID_NAME" :message (str "Invalid name: " $name)}))
+  ;; 1. Validate name (throw if invalid)
+  (if (not (validate-service-name $name))
+    (throw {:error "SERVICE_INVALID_NAME"
+            :message (str "Invalid name (must be lowercase alphanumeric with hyphens): " $name)}))
 
-    ;; 2. Check for duplicates
-    (if (registry-exists? $name)
-      (error {:error "SERVICE_EXISTS" :message (str "Service already exists: " $name)}))
+  ;; 2. Check for duplicates (throw if exists)
+  (if (registry-exists? $name)
+    (throw {:error "SERVICE_EXISTS"
+            :message (str "Service already exists: " $name)}))
 
-    ;; 3. Create service directory
-    (let [$service-path (str SERVICES_DIR "/" $name)]
+  ;; 3. Create service directory
+  (let [$service-path (str SERVICES_DIR "/" $name)]
+    (try
       (do
         (create-directory-structure $service-path)
 
@@ -134,14 +149,10 @@
           "service" $name
           "path" $service-path
           "message" (str "Service '" $name "' created successfully")
-        }))
-
-    (catch [$e]
-      {
-        "status" "error"
-        "error" (str $e)
-        "service" $name
-      })))
+        })
+      (catch [$e]
+        (throw {:error "SERVICE_CREATE_FAILED"
+                :message (str "Failed to create service: " (str $e))})))))
 
 ;; ==================== EXPORTS ====================
 
