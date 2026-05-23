@@ -71,12 +71,15 @@ After `pm2-start`, platform MUST verify process is healthy:
 ### Constants
 
 ```lisp
-(define PM2_REGISTRY "./services/.pm2-registry.json")
+(define SERVICES_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
+(define PM2_REGISTRY (str SERVICES_DIR "/.pm2-registry.json"))
 (define PM2_COMMAND "/home/kimjin/.npm-global/bin/pm2")
 (define PM2_START_TIMEOUT 10000)      ;; 10 seconds
 (define PM2_HEALTH_CHECK_TIMEOUT 5000) ;; 5 seconds
 (define PM2_HEALTH_RETRIES 3)         ;; Retry 3 times
 ```
+
+**변경**: PM2_REGISTRY는 환경변수 기반 `SERVICES_DIR` 사용 (하드코딩 제거)
 
 ### Function: pm2-start(service-name, path, port)
 

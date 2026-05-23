@@ -1,65 +1,82 @@
-# 🏗️ Platform — Hive 핵심 엔진
+# Hive Platform - Runtime Implementation
 
-**상태**: Alpha Phase 1 (구현 준비 중)
-
-## 개요
-
-Hive Platform의 핵심 구현 코드입니다.
-
-- **platform.fl** — 플랫폼 메인 엔진
-- **service.fl** — service.* API 구현
-- **deploy.fl** — deploy() 구현
-- **lifecycle.fl** — 상태 관리
-- **isolation.fl** — 멀티테넌트 격리
-- **monitoring.fl** — 모니터링 시스템
-
-## 파일 구조
-
-```
-platform/
-├── platform.fl          (메인 진입점)
-├── service.fl           (service.create/list/status/delete)
-├── deploy.fl            (deploy() 4단계 처리)
-├── lifecycle.fl         (상태 머신)
-├── isolation.fl         (5계층 격리 강제)
-├── monitoring.fl        (메트릭 수집 + 알림)
-├── validation.fl        (배포 전 검증)
-├── rollback.fl          (배포 실패 시 복구)
-└── README.md            (이 파일)
-```
-
-## API 문서
-
-### service.*
-- `service.create(name)` → Tenant 생성
-- `service.list()` → 모든 Tenant 목록
-- `service.status(name)` → Tenant 상태 조회
-- `service.delete(name)` → Tenant 삭제 (돌이킬 수 없음)
-
-### deploy()
-- `deploy(tenant-name, version)` → 코드 배포 (자동 검증 + 롤백)
-
-### 자세한 사항
-→ `docs/spec/SPEC-004-PLATFORM-API.md`
-
-## 개발 규칙
-
-- **언어**: FreeLang v11.6.19 (절대 고정)
-- **스타일**: `docs/spec/SPEC-008-AI-DEVELOPER-GUIDE.md` 따르기
-- **테스트**: 각 함수별 단위 테스트 포함
-- **문서**: 코드 내 주석 최소화 (명확한 이름이 최고)
-
-## 다음 구현 순서
-
-1. **platform.fl** (메인 루프)
-2. **service.fl** (생성/조회/삭제)
-3. **validation.fl** (배포 전 검증)
-4. **deploy.fl** (배포 4단계)
-5. **rollback.fl** (실패 복구)
-6. **isolation.fl** (격리 강제)
-7. **monitoring.fl** (메트릭)
+**Canonical Version**: FreeLang v11.6.19+
 
 ---
 
-**시작**: `platform.fl`을 먼저 구현한 후, 다른 모듈들은 필요시 로드
-**테스트**: `../tests/` 폴더 참고
+## 📂 File Organization
+
+### Core Implementation (Canonical)
+
+| File | Purpose | Status |
+|------|---------|--------|
+| **service.fl** | STEP-007: Service Creation | ✅ Canonical |
+| **port.fl** | STEP-008: Port Allocation | ✅ Canonical |
+| **pm2.fl** | STEP-009: PM2 Integration | ✅ Canonical |
+| **deploy.fl** | STEP-010: Deploy Engine | ✅ Canonical |
+| **health.fl** | STEP-011: Health Check | ✅ Canonical |
+| **monitoring.fl** | STEP-012: Monitoring | ✅ Canonical |
+
+### Deprecated / Experimental
+
+| File | Reason | Status |
+|------|--------|--------|
+| core.fl | Pre-refactor monolithic | ⚠️ Legacy |
+| core-v2.fl | Simplified experiment | ⚠️ Archived |
+| core-simplified.fl | Simplified experiment | ⚠️ Archived |
+| deploy-*.fl | State machine experiments | ⚠️ Archived |
+
+### Tests
+
+- `*.test.fl` — Unit tests for each STEP
+- `SMOKE-TEST.fl` — Runtime smoke test (P0-A4)
+- `STEP-009-MINI-E2E.fl` — Integration test (P0-A5)
+
+---
+
+## ⚙️ Architecture
+
+```
+STEP-007 service.fl
+  └─ registry-read/write
+  └─ validate-service-name
+  └─ service.create (main API)
+
+STEP-008 port.fl
+  └─ ports-read/write
+  └─ port.allocate (main API)
+  └─ port.release
+  └─ port.reserve
+
+STEP-009 pm2.fl
+  └─ pm2-registry-read/write
+  └─ pm2-start (main API)
+  └─ pm2-stop
+  └─ pm2-status
+  └─ healthcheck-port
+```
+
+---
+
+## 🚀 Usage
+
+```lisp
+;; Load canonical modules only
+(load "platform/service.fl")
+(load "platform/port.fl")
+(load "platform/pm2.fl")
+
+;; Use high-level APIs
+(service.create "my-app" "Description")
+(port.allocate "my-app")
+(pm2-start "my-app" "/path" 40200)
+```
+
+---
+
+## 📋 Deprecation Policy
+
+**Removed from active maintenance**: `core-*.fl` and `deploy-*` files  
+**Migration guide**: Use individual STEP files (`service.fl`, `port.fl`, etc.)  
+**Timeline**: These files will be archived in v1.1 final release
+
