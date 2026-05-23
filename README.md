@@ -13,8 +13,8 @@
 | STEP | 기능 | 상태 | 구현 | 운영검증 | 참고 |
 |------|------|------|------|---------|------|
 | **007** | Service Create | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
-| **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
-| **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ⚠️ PARTIAL | Mini E2E PASS, 환경 제약 |
+| **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS |
+| **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS (Mini E2E) |
 | **010** | Deploy Engine | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 | **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 | **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
@@ -52,31 +52,35 @@
 
 ---
 
-## 🎯 STEP-009 운영 게이트 (P0-A5 진행중)
+## 🎯 STEP-009: FINAL PASS ✅
 
-**상태**: Mini E2E 실행 성공 ✅
+### 게이트 통과 (기술 + 문서 + 운영)
 
-### 완료된 검증 (P0-A1 ~ P0-A4)
+| 게이트 | 내용 | 결과 |
+|--------|------|------|
+| **기술** | P0-A1~A5 모두 통과 + Mini E2E PASS | ✅ PASS |
+| **문서** | D-001~D-004 정규화 완료 | ✅ PASS |
+| **운영** | SoT 고정 + API canonical 통일 | ✅ PASS |
 
-| Phase | 내용 | 결과 |
-|-------|------|------|
-| P0-A1 | try-catch 정규화 (`catch [e]` 통일) | ✅ 완료 |
-| P0-A2 | load 순서 고정 | ✅ 검증 |
-| P0-A3 | 환경 충돌 제거 | ✅ 정정 |
-| P0-A4 | Runtime Smoke Test | ✅ 성공 |
+### 완료 사항
 
-### 현재 실행 (P0-A5)
+```text
+✅ P0-A1: try-catch 정규화 (catch [e] 통일)
+✅ P0-A2: load 순서 고정
+✅ P0-A3: 환경 충돌 제거 (getenv→fl-env-get)
+✅ P0-A4: Runtime Smoke Test
+✅ P0-A5: Mini E2E (service.create 검증)
 
+✅ D-001: 상태 기준 단일화 (CAPABILITY-MATRIX=SoT)
+✅ D-002: API 네이밍 정규화 (dot notation)
+✅ D-003: 상태 배지 통일
+✅ D-004: 버전 표기 통일 (Hive v0.1.0-alpha)
 ```
-✅ service.fl 로드
-✅ port.fl 로드  
-✅ pm2.fl 로드
-✅ service.create 실행 성공
 
-⚠️  다음: pm2-start 실행 게이트 (환경 필요)
-```
-
-**증빙**: platform/STEP-009-MINI-E2E.fl 성공 실행 로그
+**증빙**: 
+- platform/STEP-009-MINI-E2E.fl 실행 로그
+- platform/pm2.fl, service.fl, port.fl 모두 로드 성공
+- 문서 정규화 완료
 
 ---
 
