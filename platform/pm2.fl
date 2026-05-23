@@ -3,12 +3,12 @@
 ;; Service deployment + process lifecycle management
 ;; ============================================================
 
-(define PM2_REGISTRY "./services/.pm2-registry.json")
+(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define PM2_REGISTRY (str SERVICES_DIR "/.pm2-registry.json"))
 (define PM2_COMMAND "/home/kimjin/.npm-global/bin/pm2")
 (define PM2_START_TIMEOUT 10000)      ;; 10 seconds
 (define PM2_HEALTH_CHECK_TIMEOUT 5000) ;; 5 seconds
 (define PM2_HEALTH_RETRIES 3)         ;; Retry 3 times
-(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
 
 ;; ==================== REGISTRY OPERATIONS ====================
 
@@ -105,19 +105,20 @@
 
 ;; ==================== PM2 STATUS PARSING ====================
 
-(defn parse-pm2-status-json [$json-str]
-  "Parse 'pm2 status --json' output to extract PID for a service
+(defn parse-pm2-status-json [$json-str $service-name]
+  "Parse 'pm2 status --json' output to extract PID for specific service
+
+   Matches BOTH service name AND status == online
 
    Returns: PID (number) or nil if not found
   "
   (try
     (let [$data (json_parse $json-str)]
-      ;; PM2 status format: array of processes
-      ;; Each has: {\"name\": \"...\", \"pid\": 1234, \"status\": \"online\"}
       (first
         (map (fn [$proc] (get $proc "pid"))
              (filter (fn [$proc]
-                      (= (get $proc "status") "online"))
+                      (and (= (get $proc "status") "online")
+                           (= (get $proc "name") $service-name)))
                     $data))))
     (catch [$e]
       nil)))
@@ -182,7 +183,7 @@
                              :message (str "Process did not appear in pm2 status within timeout")})
                      (do
                        (let [$status-json (shell-pm2 "status --json")]
-                         (if-let [$pid (parse-pm2-status-json $status-json)]
+                         (if-let [$pid (parse-pm2-status-json $status-json $service-name)]
                            $pid
                            (do
                              (sleep 500)
