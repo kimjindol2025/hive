@@ -1,40 +1,73 @@
-# 🚀 Hive Platform — AI-Native Service Operating System
+# Hive: FreeLang AI Runtime Platform
 
-**Version**: 0.1.0-alpha  
-**Status**: Alpha Phase 1 (명세 완료 → 구현 준비 중)  
-**Language**: FreeLang v11.6.19  
-**Updated**: 2026-05-23
+**상태**: Alpha v1.0 구현 완료 | STEP-009 운영 검증 중
+
+> AI-Native Service Operating System을 FreeLang v11.7.11으로 구현합니다.
 
 ---
 
-## 🎯 비전
+## 📊 현황 (2026-05-24)
 
-```
-AI가 인프라 지식 없이 5분 안에 서비스를 만들고 배포할 수 있는
-완전 자동화된 플랫폼
-```
+### STEP별 상태
+
+| STEP | 기능 | 상태 | 파일 | 줄 수 | 테스트 |
+|------|------|------|------|-------|--------|
+| **007** | Service Create | ✅ PASS | service.fl | 178 | 10 |
+| **008** | Port Allocation | ✅ PASS | port.fl | 186 | 12 |
+| **009** | PM2 Integration | 🔄 HOLD* | pm2.fl | 366 | 17 |
+| **010** | Deploy Engine | ✅ IMPL | deploy.fl | 281 | 14 |
+| **011** | Health Check | ✅ IMPL | health.fl | 296 | 15 |
+| **012** | Monitoring | ✅ IMPL | monitoring.fl | 346 | 20 |
+
+**상태 정의**:
+- **PASS**: 구현 + 운영 검증 완료
+- **HOLD**: 구현 완료, 운영 검증 중 (P0 이슈 해결 필요)
+- **IMPL**: 구현 완료
+
+---
+
+## 🔴 P0 이슈 (STEP-009)
+
+### P0-1: PM2_REGISTRY 경로 일관성 ✅ 수정됨
+
+문제: hardcoded 경로 vs env 기반 경로 불일치  
+수정: `(define PM2_REGISTRY (str SERVICES_DIR "/.pm2-registry.json"))`
+
+### P0-2: PID 서비스명 정확 매칭 ✅ 수정됨
+
+문제: 멀티 서비스에서 첫 온라인 프로세스 PID 무조건 저장  
+수정: `parse-pm2-status-json [$json-str $service-name]` 추가
+
+### P0-3: 테스트 신뢰성 ⏳ 진행 중
+
+규칙: catch 블록에서 nil 반환 금지, 명시적 assert 필수
+
+---
 
 ## ⚡ 핵심 기능
 
-| 기능 | 설명 | 상태 |
-|------|------|------|
-| **Tenant 생성** | `service.create("shop")` — 자동 리소스 할당 | ⏳ 구현 중 |
-| **배포** | `deploy("shop", "1.0.0")` — 자동 검증 + 롤백 | ⏳ 구현 중 |
-| **격리** | 5계층 격리 — Tenant 간 완전 분리 | ⏳ 구현 중 |
-| **모니터링** | 자동 헬스 체크 + 메트릭 수집 | ⏳ 구현 중 |
-| **7개 템플릿** | Blog, Shop, Chat, CRM, Dashboard, API Gateway, Agent | ⏳ 구현 중 |
+| 기능 | API | 설명 |
+|------|-----|------|
+| **Service Create** | `(service.create "app")` | 서비스 생성 + 폴더 구조 |
+| **Port Allocation** | `(port.allocate "app")` | 자동 포트 할당 (40200-40999) |
+| **PM2 Integration** | `(pm2-start "app" path port)` | 프로세스 시작/중지/재시작 |
+| **Deploy** | `(deploy.run "/path/to/app")` | 배포 오케스트레이션 |
+| **Health Check** | `(health.check-service "app")` | 서비스 상태 모니터링 |
+| **Monitoring** | `(monitoring.start 30000)` | 주기적 메트릭 수집 |
 
-### 3️⃣ 배포
+---
+
+## 🚀 빠른 시작
+
 ```fl
-(pm2 start app/server.fl --name shop)
-```
+;; 1. 서비스 생성
+(service.create "my-app" "My Application")
 
-**자동 처리**:
-```
-✅ PM2로 프로세스 관리
-✅ 헬스 체크
-✅ 모니터링 활성화
-✅ 로그 수집
+;; 2. 배포 (모두 한 번에)
+(deploy.run "/services/my-app")
+
+;; 3. 모니터링 시작
+(monitoring.start 30000)  ;; 30초 간격
 ```
 
 ---
@@ -42,12 +75,24 @@ AI가 인프라 지식 없이 5분 안에 서비스를 만들고 배포할 수 �
 ## 📂 파일 구조
 
 ```
-Hive/
-├── platform.fl           ← 핵심 엔진 (service-create, provision, deploy)
-├── README.md             ← 이 파일
-├── API_REFERENCE.md      ← 함수 상세 설명
-├── QUICK_START.md        ← 빠른 시작 가이드
-├── ARCHITECTURE.md       ← 아키텍처 설명
+platform/
+├── service.fl          — STEP-007: 서비스 생성
+├── port.fl             — STEP-008: 포트 할당
+├── pm2.fl              — STEP-009: PM2 통합
+├── deploy.fl           — STEP-010: 배포 엔진
+├── health.fl           — STEP-011: 헬스 체크
+├── monitoring.fl       — STEP-012: 모니터링
+├── *.test.fl           — 테스트 (총 88개)
+
+docs/
+├── STEP-007-SERVICE-CREATE.md
+├── STEP-008-PORT-ALLOCATION-MANAGER.md
+├── STEP-009-PM2-INTEGRATION.md
+├── STEP-010-DEPLOY-ENGINE.md
+├── STEP-011-HEALTH-CHECK.md
+├── STEP-012-MONITORING.md
+├── FREELANG-FUNCTION-REFERENCE.md
+└── CANONICAL-API-MATRIX.md
 └── examples/             ← 예제 코드
     ├── type-a.fl         ← Fullstack 예제
     ├── type-b.fl         ← Backend API 예제
