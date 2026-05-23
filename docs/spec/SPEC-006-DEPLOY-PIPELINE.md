@@ -13,7 +13,6 @@
 
 - **MUST**: 필수 구현 (v1.0 Release의 핵심 요구사항)
 - **SHOULD**: 권장 구현 (Alpha에서는 선택, v1.0에는 포함)
-- **MAY**: 선택 기능 (구현 여부는 플랫폼 판단)
 - **FUTURE**: 미래 계획 (v1.1 이후)
 
 ---
@@ -31,7 +30,7 @@ IDLE
   ↓ 테스트 통과 또는 스킵 (10초)
 [PACKAGING]   ← SHOULD-2 (Build Artifact)
   ↓ 패키징 완료 (3초)
-[DEPLOYING]   ← MUST-3 (Package), MUST-4 (Start)
+[DEPLOYING]   ← MUST-3 (Packaging), MUST-4 (Start)
   ↓ 런타임 시작 (15초)
 [HEALTHCHECK] ← MUST-5 (Health Verify)
   ↓ 헬스 체크 통과 (5초)
@@ -127,7 +126,7 @@ IDLE
 
 ---
 
-## MUST-3: Package Build (빌드)
+## MUST-3: Packaging (빌드 및 패키징)
 
 ```
 동작:
