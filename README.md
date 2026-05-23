@@ -15,7 +15,7 @@
 | **007** | Service Create | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
 | **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS |
 | **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS (Mini E2E) |
-| **010** | Deploy Engine | ⚠️ PARTIAL | ✅ | - | 5단계 상태머신 설계 + 구현 (테스트 미완) |
+| **010** | Deploy Engine | 🟨 CONDITIONAL PASS | ✅ | ⏳ | 구현완료, Mini E2E 대기 (TECHDEBT-001) |
 | **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 | **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 

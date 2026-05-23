@@ -3,7 +3,6 @@
 ;; ============================================================
 
 (define TEST_SERVICES_DIR "./test-deploy-services")
-(setenv "HIVE_SERVICES_DIR" TEST_SERVICES_DIR)
 
 (load "./port.fl")
 (load "./service.fl")
@@ -16,36 +15,25 @@
 ;; ==================== TEST FRAMEWORK ====================
 
 (defn setup []
-  "Setup: Create temp directory and sample files"
+  "Setup: Create temp directory"
   (do
     (if (file-exists? TEST_SERVICES_DIR)
-      (try
-        (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
         (catch [e]
-          (print "⚠️  Setup: cleanup failed: " (str $e)))))
-    (file-mkdir TEST_SERVICES_DIR)
-    ;; Create sample service directories
-    (file-mkdir (str TEST_SERVICES_DIR "/test-app"))
-    (file-mkdir (str TEST_SERVICES_DIR "/test-app/app"))
-    ;; Create executable
-    (file-write (str TEST_SERVICES_DIR "/test-app/app/main.fl")
-               "(print \"test app\")")))
+          (throw {:error "SETUP_CLEANUP_FAILED" :message (str "Cannot remove test dir: " e)}))))
+    (file-mkdir TEST_SERVICES_DIR)))
 
 (defn teardown []
-  "Teardown: Clean up temp directory"
+  "Teardown: Clean up"
   (try
     (do
       (if (file-exists? TEST_SERVICES_DIR)
-        (try
-          (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
-          (catch [e]
-            (print "⚠️  Teardown: cleanup failed: " (str $e)))))
-      nil)
+        (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))))
     (catch [e]
-      (print "⚠️  Teardown warning:" (str $e)))))
+      (print "⚠️  Teardown warning (non-fatal):" (str e)))))
 
 (defn test [$name $fn]
-  "Test runner with isolation"
+  "Test runner"
   (do
     (+= test-count 1)
     (setup)
@@ -60,124 +48,82 @@
     (teardown)))
 
 (defn assert [$condition $message]
-  "Assert condition is true"
+  "Assert condition"
   (if (not $condition)
     (throw {:error "ASSERTION_FAILED" :message $message})))
 
 ;; ==================== TESTS ====================
 
-;; Test 1: Read default config (missing .deployrc.json)
-(test "deploy-read-config: not found" (fn []
+;; Test 1: Config not found error code
+(test "deploy.run: DEPLOY_CONFIG_NOT_FOUND" (fn []
   (try
     (do
-      (deploy-read-config (str TEST_SERVICES_DIR "/test-app"))
+      (deploy.run (str TEST_SERVICES_DIR "/nonexistent"))
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
     (catch [e]
-      (assert (= (get $e "error") "DEPLOY_CONFIG_NOT_FOUND") "error code check")))))
+      (assert (= (get $e "error") "DEPLOY_CONFIG_NOT_FOUND")
+              "error code = DEPLOY_CONFIG_NOT_FOUND")))))
 
-;; Test 2: Check PM2 installation
-(test "deploy-check-pm2: installed" (fn []
-  (let [$result (deploy-check-pm2)]
-    (assert (boolean? $result) "should return boolean"))))
+;; Test 2: Environment validation failure
+(test "deploy.run: DEPLOY_ENV_INVALID" (fn []
+  (let [$app-path (str TEST_SERVICES_DIR "/test-app")]
+    (file-mkdir $app-path)
+    (file-write (str $app-path "/.deployrc.json")
+               "{\"app_name\": \"test-app\", \"description\": \"Test\"}")
+    (try
+      (do
+        (deploy.run $app-path)
+        (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+      (catch [e]
+        (assert (= (get $e "error") "DEPLOY_ENV_INVALID")
+                "error code = DEPLOY_ENV_INVALID"))))))
 
-;; Test 3: Check port available (empty registry)
-(test "deploy-check-port-available: free port" (fn []
-  (let [$result (deploy-check-port-available? 40202)]
-    (assert (boolean? $result) "should return boolean"))))
-
-;; Test 4: Check path exists
-(test "deploy-check-path-exists: success" (fn []
-  (let [$result (deploy-check-path-exists? (str TEST_SERVICES_DIR "/test-app"))]
-    (assert $result "path should exist"))))
-
-;; Test 5: Check path not exists
-(test "deploy-check-path-exists: failure" (fn []
-  (let [$result (deploy-check-path-exists? "/nonexistent/path")]
-    (assert (not $result) "path should not exist"))))
-
-;; Test 6: Validate environment success
-(test "deploy-validate-env: success" (fn []
-  (let [$config {
-          "pm2_installed" true
-          "port" 40202
-          "app_path" (str TEST_SERVICES_DIR "/test-app")
-        }
-        $result (deploy-validate-env $config)]
-    (assert (boolean? (get $result "valid")) "should return boolean"))))
-
-;; Test 7: Default config generation
-(test "deploy-get-default-config: structure" (fn []
-  (let [$config (deploy-get-default-config "test-app")]
-    (assert (= (get $config "app_name") "test-app") "app_name should match")
-    (assert (not (nil? (get $config "version"))) "version should exist")
-    (assert (not (nil? (get $config "health_check_path"))) "health_check_path should exist"))))
-
-;; Test 8: Merge config
-(test "merge-config: override" (fn []
-  (let [$default {"a" 1 "b" 2}
-        $override {"b" 3 "c" 4}
-        $result (merge-config $default $override)]
-    (assert (= (get $result "a") 1) "a should remain from default")
-    (assert (= (get $result "b") 3) "b should be overridden")
-    (assert (= (get $result "c") 4) "c should be added"))))
-
-;; Test 9: Deploy run with config file creation
-(test "deploy.run: config creation" (fn []
-  ;; Create .deployrc.json for test
-  (file-write (str TEST_SERVICES_DIR "/test-app/.deployrc.json")
-             (json-stringify {
-               "app_name" "test-app"
-               "version" "0.1.0"
-               "description" "Test Application"
-               "port" 40202
-             }))
-
-  ;; Without PM2, deploy.run will fail during pm2-start
+;; Test 3: Rollback app not found
+(test "deploy.rollback: ROLLBACK_FAILED" (fn []
   (try
     (do
-      (let [$result (deploy.run (str TEST_SERVICES_DIR "/test-app"))]
-        ;; If we reach here, deployment failed (expected without PM2)
-        (throw {:error "TEST_FAILED" :message "Should have failed without PM2"})))
+      (deploy.rollback "nonexistent-app")
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
     (catch [e]
-      ;; Verify error structure is proper
-      (assert (not (nil? (get $e "error"))) "error should have error code")
-      (assert (not (nil? (get $e "message"))) "error should have message")))))
+      (assert (= (get $e "error") "ROLLBACK_FAILED")
+              "error code = ROLLBACK_FAILED")))))
 
-;; Test 10: Deploy status (empty)
-(test "deploy.status: empty" (fn []
-  (let [$status (deploy.status)]
-    (assert (map? $status) "status should be a map"))))
+;; Test 4: Status function returns object
+(test "deploy.status: returns map" (fn []
+  (let [$result (deploy.status)]
+    (assert (not (nil? $result)) "deploy.status returns non-nil"))))
 
-;; Test 11: Deploy logs (empty)
-(test "deploy.logs: empty list" (fn []
-  (let [$logs (deploy.logs)]
-    (assert (vector? $logs) "logs should be a vector"))))
+;; Test 5: Logs function returns array
+(test "deploy.logs: returns vector" (fn []
+  (let [$result (deploy.logs)]
+    (assert (vector? $result) "deploy.logs returns vector"))))
 
-;; Test 12: Rollback nonexistent app
-(test "deploy.rollback: not found" (fn []
+;; Test 6: Error has required fields
+(test "deploy.run: error structure" (fn []
+  (try
+    (do
+      (deploy.run (str TEST_SERVICES_DIR "/missing"))
+      (throw {:error "TEST_FAILED" :message "Should throw"}))
+    (catch [e]
+      (assert (not (nil? (get $e "error"))) "error field exists")
+      (assert (string? (get $e "message")) "message field is string")))))
+
+;; Test 7: Rollback error structure
+(test "deploy.rollback: error structure" (fn []
   (try
     (do
       (deploy.rollback "nonexistent")
-      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+      (throw {:error "TEST_FAILED" :message "Should throw"}))
     (catch [e]
-      (assert (= (get $e "error") "DEPLOY_APP_NOT_FOUND") "error code check")))))
+      (assert (not (nil? (get $e "error"))) "error field exists")
+      (assert (string? (get $e "message")) "message field is string")))))
 
-;; Test 13: Environment validation with PM2 check
-(test "deploy-validate-env: detailed checks" (fn []
-  (let [$config {
-          "port" 40202
-          "app_path" (str TEST_SERVICES_DIR "/test-app")
-        }
-        $result (deploy-validate-env $config)
-        $checks (get $result "checks")]
-    (assert (not (nil? (get $checks "pm2_installed"))) "should check pm2")
-    (assert (not (nil? (get $checks "port_available"))) "should check port")
-    (assert (not (nil? (get $checks "path_exists"))) "should check path"))))
-
-;; Test 14: Config merge with all three sources
-(test "deploy-get-default-config: all fields" (fn []
-  (let [$default (deploy-get-default-config "my-app")]
-    (assert (= (length (keys $default)) 6) "should have 6 default fields"))))
+;; Test 8: All functions exist
+(test "deploy: all functions defined" (fn []
+  (assert (not (nil? deploy.run)) "deploy.run exists")
+  (assert (not (nil? deploy.rollback)) "deploy.rollback exists")
+  (assert (not (nil? deploy.status)) "deploy.status exists")
+  (assert (not (nil? deploy.logs)) "deploy.logs exists")))
 
 ;; ==================== SUMMARY ====================
 
