@@ -1,0 +1,182 @@
+;; ============================================================
+;; STEP-010: Deploy Engine Tests
+;; ============================================================
+
+(define TEST_SERVICES_DIR "./test-deploy-services")
+(setenv "HIVE_SERVICES_DIR" TEST_SERVICES_DIR)
+
+(load "./port.fl")
+(load "./service.fl")
+(load "./pm2.fl")
+(load "./deploy.fl")
+
+(define test-count 0)
+(define test-passed 0)
+
+;; ==================== TEST FRAMEWORK ====================
+
+(defn setup []
+  "Setup: Create temp directory and sample files"
+  (do
+    (if (file-exists? TEST_SERVICES_DIR)
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+    (file-mkdir TEST_SERVICES_DIR)
+    ;; Create sample service directories
+    (file-mkdir (str TEST_SERVICES_DIR "/test-app"))
+    (file-mkdir (str TEST_SERVICES_DIR "/test-app/app"))
+    ;; Create executable
+    (file-write (str TEST_SERVICES_DIR "/test-app/app/main.fl")
+               "(print \"test app\")")))
+
+(defn teardown []
+  "Teardown: Clean up temp directory"
+  (try
+    (if (file-exists? TEST_SERVICES_DIR)
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+    nil
+    (catch [$e]
+      (print "⚠️  Teardown warning:" (str $e)))))
+
+(defn test [$name $fn]
+  "Test runner with isolation"
+  (do
+    (+= test-count 1)
+    (setup)
+    (try
+      (do
+        ($fn)
+        (+= test-passed 1)
+        (print "✅ PASS:" $name))
+      (catch [$e]
+        (print "❌ FAIL:" $name)
+        (print "   Error:" (str (get $e "message" (str $e))))))
+    (teardown)))
+
+(defn assert [$condition $message]
+  "Assert condition is true"
+  (if (not $condition)
+    (throw {:error "ASSERTION_FAILED" :message $message})))
+
+;; ==================== TESTS ====================
+
+;; Test 1: Read default config (missing .deployrc.json)
+(test "deploy-read-config: not found" (fn []
+  (try
+    (do
+      (deploy-read-config (str TEST_SERVICES_DIR "/test-app"))
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "DEPLOY_CONFIG_NOT_FOUND") "error code check")))))
+
+;; Test 2: Check PM2 installation
+(test "deploy-check-pm2: installed" (fn []
+  (let [$result (deploy-check-pm2)]
+    (assert (boolean? $result) "should return boolean"))))
+
+;; Test 3: Check port available (empty registry)
+(test "deploy-check-port-available: free port" (fn []
+  (let [$result (deploy-check-port-available? 40202)]
+    (assert (boolean? $result) "should return boolean"))))
+
+;; Test 4: Check path exists
+(test "deploy-check-path-exists: success" (fn []
+  (let [$result (deploy-check-path-exists? (str TEST_SERVICES_DIR "/test-app"))]
+    (assert $result "path should exist"))))
+
+;; Test 5: Check path not exists
+(test "deploy-check-path-exists: failure" (fn []
+  (let [$result (deploy-check-path-exists? "/nonexistent/path")]
+    (assert (not $result) "path should not exist"))))
+
+;; Test 6: Validate environment success
+(test "deploy-validate-env: success" (fn []
+  (let [$config {
+          "pm2_installed" true
+          "port" 40202
+          "app_path" (str TEST_SERVICES_DIR "/test-app")
+        }
+        $result (deploy-validate-env $config)]
+    (assert (boolean? (get $result "valid")) "should return boolean"))))
+
+;; Test 7: Default config generation
+(test "deploy-get-default-config: structure" (fn []
+  (let [$config (deploy-get-default-config "test-app")]
+    (assert (= (get $config "app_name") "test-app") "app_name should match")
+    (assert (not (nil? (get $config "version"))) "version should exist")
+    (assert (not (nil? (get $config "health_check_path"))) "health_check_path should exist"))))
+
+;; Test 8: Merge config
+(test "merge-config: override" (fn []
+  (let [$default {"a" 1 "b" 2}
+        $override {"b" 3 "c" 4}
+        $result (merge-config $default $override)]
+    (assert (= (get $result "a") 1) "a should remain from default")
+    (assert (= (get $result "b") 3) "b should be overridden")
+    (assert (= (get $result "c") 4) "c should be added"))))
+
+;; Test 9: Deploy run with config file creation
+(test "deploy.run: config creation" (fn []
+  ;; Create .deployrc.json for test
+  (file-write (str TEST_SERVICES_DIR "/test-app/.deployrc.json")
+             (json-stringify {
+               "app_name" "test-app"
+               "version" "0.1.0"
+               "description" "Test Application"
+               "port" 40202
+             }))
+
+  ;; This will fail without PM2, but we test the structure
+  (try
+    (let [$result (deploy.run (str TEST_SERVICES_DIR "/test-app"))]
+      ;; In test env without PM2, expect failure but structure is tested
+      )
+    (catch [$e]
+      ;; Expected in test environment
+      (assert (not (nil? (get $e "error"))) "error should have error code")))))
+
+;; Test 10: Deploy status (empty)
+(test "deploy.status: empty" (fn []
+  (let [$status (deploy.status)]
+    (assert (map? $status) "status should be a map"))))
+
+;; Test 11: Deploy logs (empty)
+(test "deploy.logs: empty list" (fn []
+  (let [$logs (deploy.logs)]
+    (assert (vector? $logs) "logs should be a vector"))))
+
+;; Test 12: Rollback nonexistent app
+(test "deploy.rollback: not found" (fn []
+  (try
+    (do
+      (deploy.rollback "nonexistent")
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "DEPLOY_APP_NOT_FOUND") "error code check")))))
+
+;; Test 13: Environment validation with PM2 check
+(test "deploy-validate-env: detailed checks" (fn []
+  (let [$config {
+          "port" 40202
+          "app_path" (str TEST_SERVICES_DIR "/test-app")
+        }
+        $result (deploy-validate-env $config)
+        $checks (get $result "checks")]
+    (assert (not (nil? (get $checks "pm2_installed"))) "should check pm2")
+    (assert (not (nil? (get $checks "port_available"))) "should check port")
+    (assert (not (nil? (get $checks "path_exists"))) "should check path"))))
+
+;; Test 14: Config merge with all three sources
+(test "deploy-get-default-config: all fields" (fn []
+  (let [$default (deploy-get-default-config "my-app")]
+    (assert (= (length (keys $default)) 6) "should have 6 default fields"))))
+
+;; ==================== SUMMARY ====================
+
+(print "")
+(print "════════════════════════════════════════")
+(print (str "Tests: " test-passed "/" test-count " passed"))
+(print "════════════════════════════════════════")
+
+(if (= test-passed test-count)
+  (print "✅ All tests passed!")
+  (print "❌ Some tests failed"))

@@ -1,0 +1,280 @@
+;; ============================================================
+;; STEP-010: Deploy Engine (배포 자동화)
+;; Orchestration: service.create → port.allocate → pm2.start
+;; ============================================================
+
+(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define DEPLOY_LOG_FILE (str SERVICES_DIR "/.deploy.log"))
+
+;; ==================== CONFIG OPERATIONS ====================
+
+(defn merge-config [$default $override]
+  "Merge override config into default config"
+  (obj-merge $default $override))
+
+(defn deploy-read-config [$app-path]
+  "Read deployment config from .deployrc.json or manifest.yml
+
+   Priority:
+   1. .deployrc.json (deploy-specific)
+   2. manifest.yml (service-wide)
+   3. Defaults
+
+   Throws: DEPLOY_CONFIG_NOT_FOUND, DEPLOY_CONFIG_INVALID
+  "
+  (let [
+    $deployrc-path (str $app-path "/.deployrc.json")
+    $manifest-path (str $app-path "/manifest.yml")
+  ]
+    (cond
+      ;; Try .deployrc.json first
+      [(file-exists? $deployrc-path)
+       (try
+         (let [$content (file-read $deployrc-path)]
+           (json-parse $content))
+         (catch [$e]
+           (throw {:error "DEPLOY_CONFIG_INVALID"
+                   :message (str "Cannot parse .deployrc.json: " $e)})))]
+
+      ;; Fallback to manifest.yml
+      [(file-exists? $manifest-path)
+       (let [$content (file-read $manifest-path)]
+         ;; Simple YAML parsing (just key: value)
+         (let [$lines (str-split $content "\n")
+               $config {}]
+           ;; For now, extract basic fields
+           $config))]
+
+      ;; No config found
+      [true
+       (throw {:error "DEPLOY_CONFIG_NOT_FOUND"
+               :message (str "No .deployrc.json or manifest.yml in " $app-path)})])))
+
+(defn deploy-get-default-config [$app-name]
+  "Get default configuration for app"
+  {
+    "app_name" $app-name
+    "version" "0.1.0"
+    "description" ""
+    "health_check_path" "/health"
+    "startup_timeout" 10000
+    "port" nil
+  })
+
+;; ==================== ENVIRONMENT VALIDATION ====================
+
+(defn deploy-check-pm2 []
+  "Check if PM2 is installed"
+  (try
+    (do
+      (shell-exec-stdout "pm2 -v")
+      true)
+    (catch [$e]
+      false)))
+
+(defn deploy-check-port-available? [$port]
+  "Check if port is available (not bound)"
+  (let [$registry (ports-read)]
+    (port-is-available? $port $registry)))
+
+(defn deploy-check-path-exists? [$path]
+  "Check if service path exists"
+  (file-exists? $path))
+
+(defn deploy-validate-env [$config]
+  "Validate deployment environment
+
+   Returns: {:valid boolean :checks {checks-map}}
+   Throws: None (all errors in checks)
+  "
+  (let [
+    $pm2-ok? (deploy-check-pm2)
+    $port (get $config "port")
+    $port-ok? (or (nil? $port) (deploy-check-port-available? $port))
+    $path-ok? (deploy-check-path-exists? (get $config "app_path"))
+  ]
+    {
+      "valid" (and $pm2-ok? $port-ok? $path-ok?)
+      "checks" {
+        "pm2_installed" $pm2-ok?
+        "port_available" $port-ok?
+        "path_exists" $path-ok?
+      }
+    }))
+
+;; ==================== DEPLOYMENT LOGGING ====================
+
+(defn deploy-log [$message]
+  "Append to deployment log"
+  (try
+    (let [$timestamp (now-ms)
+          $log-entry (str "[" $timestamp "] " $message "\n")]
+      (try
+        (file-write DEPLOY_LOG_FILE
+                   (str (file-read DEPLOY_LOG_FILE) $log-entry))
+        (catch [$e]
+          (file-write DEPLOY_LOG_FILE $log-entry))))
+    (catch [$e]
+      nil)))  ;; Silent fail for logging
+
+;; ==================== MAIN: DEPLOY RUN ====================
+
+(defn deploy.run [$app-path &optional [$config {}]]
+  "Deploy service: create → allocate port → start PM2 → health check
+
+   Input:
+   - app-path: string (full path to service)
+   - config: optional map (override defaults)
+
+   Returns (on success):
+   {
+     :status \"deployed\"
+     :app_name \"blog\"
+     :port 40200
+     :pid 12345
+     :timestamp 1234567890
+     :duration 2500
+   }
+
+   Throws (on failure):
+   - DEPLOY_CONFIG_NOT_FOUND
+   - DEPLOY_ENV_INVALID
+   - DEPLOY_FAILED
+  "
+  (try
+    (do
+      ;; 1. Read config
+      (let [$read-config (deploy-read-config $app-path)
+            $app-name (get $read-config "app_name")
+            $default-config (deploy-get-default-config $app-name)
+            $cfg (merge-config $default-config (merge-config $read-config $config))
+            $start-time (now-ms)]
+
+        ;; 2. Validate environment
+        (let [$env-check (deploy-validate-env $cfg)]
+          (if (not (get $env-check "valid"))
+            (throw {:error "DEPLOY_ENV_INVALID"
+                    :message (str "Environment validation failed: "
+                                 (json-stringify (get $env-check "checks")))})))
+
+        ;; 3. Get or allocate port
+        (let [$port-obj (if (nil? (get $cfg "port"))
+                           (port.allocate $app-name)
+                           {:port (get $cfg "port")})]
+          (let [$port (get $port-obj "port")]
+
+            ;; 4. Create service
+            (deploy-log (str "Creating service: " $app-name))
+            (service.create $app-name (get $cfg "description"))
+
+            ;; 5. Start PM2
+            (deploy-log (str "Starting PM2: " $app-name " on port " $port))
+            (let [$pm2-result (pm2-start $app-name $app-path $port)
+                  $pid (get $pm2-result "pid")]
+
+              ;; 6. Update config with port
+              (assoc $cfg "port" $port)
+
+              ;; 7. Return success
+              (let [$duration (- (now-ms) $start-time)]
+                (deploy-log (str "Deployed: " $app-name " (port=" $port ", pid=" $pid
+                               ", duration=" $duration "ms)"))
+                {
+                  "status" "deployed"
+                  "app_name" $app-name
+                  "port" $port
+                  "pid" $pid
+                  "timestamp" (now-ms)
+                  "duration" $duration
+                }))))))
+    (catch [$e]
+      ;; Log error
+      (deploy-log (str "Deployment failed: " (get $e "message")))
+
+      ;; Try rollback on critical failures
+      (if (and (not (nil? (get $e "app_name")))
+               (or (= (get $e "error") "PM2_START_FAILED")
+                   (= (get $e "error") "HEALTHCHECK_FAILED")))
+        (try
+          (deploy.rollback (get $e "app_name"))
+          (catch [$e2] nil)))
+
+      ;; Propagate error
+      (throw {:error (get $e "error" "DEPLOY_FAILED")
+              :message (get $e "message" (str "Deployment failed: " (str $e)))}))))
+
+;; ==================== MAIN: DEPLOY ROLLBACK ====================
+
+(defn deploy.rollback [$app-name]
+  "Rollback service deployment: stop PM2 → release port
+
+   Returns: {:status \"rolled_back\" :app_name \"blog\" :port 40200}
+
+   Throws:
+   - DEPLOY_APP_NOT_FOUND
+   - DEPLOY_ROLLBACK_FAILED
+  "
+  (try
+    (let [$registry (pm2-registry-read)
+          $entry (get $registry $app-name)]
+      (if (nil? $entry)
+        (throw {:error "DEPLOY_APP_NOT_FOUND"
+                :message (str "App not found: " $app-name)}))
+
+      (let [$port (get $entry "port")]
+        ;; 1. Stop PM2
+        (deploy-log (str "Stopping PM2: " $app-name))
+        (pm2-stop $app-name)
+
+        ;; 2. Release port
+        (deploy-log (str "Releasing port " $port " from " $app-name))
+        (port.release $port)
+
+        ;; 3. Return success
+        (deploy-log (str "Rolled back: " $app-name))
+        {
+          "status" "rolled_back"
+          "app_name" $app-name
+          "port" $port
+          "timestamp" (now-ms)
+        }))
+    (catch [$e]
+      (deploy-log (str "Rollback failed: " (get $e "message")))
+      (throw {:error "DEPLOY_ROLLBACK_FAILED"
+              :message (str "Rollback failed: " (get $e "message"))}))))
+
+;; ==================== HELPER: Deploy Status ====================
+
+(defn deploy.status []
+  "Get status of all deployed services
+
+   Returns: {service-map}
+  "
+  (pm2-status))
+
+;; ==================== HELPER: Deploy Logs ====================
+
+(defn deploy.logs []
+  "Get deployment log (last 100 lines)
+
+   Returns: [lines]
+  "
+  (try
+    (if (file-exists? DEPLOY_LOG_FILE)
+      (let [$content (file-read DEPLOY_LOG_FILE)
+            $lines (str-split $content "\n")]
+        (take 100 (reverse $lines)))
+      [])
+    (catch [$e]
+      [])))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  "run" deploy.run
+  "rollback" deploy.rollback
+  "status" deploy.status
+  "logs" deploy.logs
+})
+
+(print "✅ deploy.fl loaded")
