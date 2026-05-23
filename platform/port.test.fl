@@ -1,0 +1,166 @@
+;; ============================================================
+;; STEP-008: Port Allocation Manager Tests
+;; ============================================================
+
+(load "./port.fl")
+
+;; Test isolation: Use temporary directory
+(define TEST_PORTS_DIR "./test-ports")
+(setenv "HIVE_SERVICES_DIR" TEST_PORTS_DIR)
+
+(define test-count 0)
+(define test-passed 0)
+
+;; ==================== TEST FRAMEWORK ====================
+
+(defn setup []
+  "Setup: Create temp directory and clear state"
+  (do
+    (if (fs:exists? TEST_PORTS_DIR)
+      (fs:rm-rf TEST_PORTS_DIR))
+    (fs:mkdir-p TEST_PORTS_DIR)))
+
+(defn teardown []
+  "Teardown: Clean up temp directory"
+  (try
+    (if (fs:exists? TEST_PORTS_DIR)
+      (fs:rm-rf TEST_PORTS_DIR))
+    nil
+    (catch [$e]
+      (print "⚠️  Teardown warning:" (str $e)))))
+
+(defn test [$name $fn]
+  "Test runner with isolation"
+  (do
+    (+= test-count 1)
+    (setup)
+    (try
+      (do
+        ($fn)
+        (+= test-passed 1)
+        (print "✅ PASS:" $name))
+      (catch [$e]
+        (print "❌ FAIL:" $name)
+        (print "   Error:" (str (get $e "message" (str $e))))))
+    (teardown)))
+
+(defn assert [$condition $message]
+  "Assert condition is true"
+  (if (not $condition)
+    (throw {:error "ASSERTION_FAILED" :message $message})))
+
+;; ==================== TESTS ====================
+
+;; Test 1: Allocate first port
+(test "port.allocate: first allocation returns 40200" (fn []
+  (let [$result (port.allocate "blog")]
+    (assert (= (get $result "port") 40200) "first port should be 40200")
+    (assert (= (get $result "status") "allocated") "status should be allocated"))))
+
+;; Test 2: Allocate multiple ports (no collision)
+(test "port.allocate: multiple allocations" (fn []
+  (let [$blog (port.allocate "blog")
+        $shop (port.allocate "shop")
+        $crm (port.allocate "crm")]
+    (assert (= (get $blog "port") 40200) "blog port")
+    (assert (= (get $shop "port") 40201) "shop port")
+    (assert (= (get $crm "port") 40202) "crm port"))))
+
+;; Test 3: Allocate with invalid service name
+(test "port.allocate: reject empty name" (fn []
+  (try
+    (do
+      (port.allocate "")
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "PORT_INVALID_SERVICE_NAME") "error code check")))))
+
+;; Test 4: Release port
+(test "port.release: mark port as released" (fn []
+  (let [$allocated (port.allocate "blog")
+        $port (get $allocated "port")]
+    (let [$released (port.release $port)]
+      (assert (= (get $released "status") "released") "status should be released")))))
+
+;; Test 5: Release non-existent port
+(test "port.release: error on non-existent port" (fn []
+  (try
+    (do
+      (port.release 40200)
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "PORT_NOT_FOUND") "error code check")))))
+
+;; Test 6: Reserve specific port
+(test "port.reserve: reserve unallocated port" (fn []
+  (let [$result (port.reserve 40500)]
+    (assert (= (get $result "port") 40500) "port should match")
+    (assert (= (get $result "status") "reserved") "status should be reserved"))))
+
+;; Test 7: Cannot reserve allocated port
+(test "port.reserve: error on already allocated" (fn []
+  (let [$_ (port.allocate "blog")]
+    (try
+      (do
+        (port.reserve 40200)
+        (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+      (catch [$e]
+        (assert (= (get $e "error") "PORT_ALREADY_ALLOCATED") "error code check"))))))
+
+;; Test 8: Port status reports all ports
+(test "port.status: reports allocated and free ports" (fn []
+  (let [$allocated (port.allocate "blog")
+        $port (get $allocated "port")
+        $status (port.status)
+        $port-status (get $status (str $port))]
+    (assert (= (get $port-status "status") "allocated") "allocated port status")
+    (assert (get $status "40201") "should have entry for 40201")
+    (assert (= (get (get $status "40201") "status") "free") "40201 should be free"))))
+
+;; Test 9: Port stats
+(test "port.stats: count allocated vs available" (fn []
+  (let [$_ (port.allocate "blog")
+        $_ (port.allocate "shop")
+        $stats (port.stats)]
+    (assert (= (get $stats "allocated") 2) "allocated count")
+    (assert (> (get $stats "available") 0) "available should be positive"))))
+
+;; Test 10: Cooldown prevents immediate reuse
+(test "port.cooldown: released port not immediately reusable" (fn []
+  (let [$allocated (port.allocate "blog")
+        $port (get $allocated "port")]
+    (let [$released (port.release $port)]
+      ;; Try to allocate same port - should skip it (get next)
+      (let [$new (port.allocate "shop")]
+        (assert (= (get $new "port") 40201) "should skip cooldown port and use next"))))))
+
+;; Test 11: Out of range port
+(test "port.reserve: reject out of range" (fn []
+  (try
+    (do
+      (port.reserve 39999)
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "PORT_OUT_OF_RANGE") "error code check")))))
+
+;; Test 12: End-to-end scenario
+(test "end-to-end: 3 services, release, reuse" (fn []
+  (let [$blog (port.allocate "blog")
+        $shop (port.allocate "shop")
+        $crm (port.allocate "crm")]
+    ;; Release shop (port 40201)
+    (port.release (get $shop "port"))
+    ;; Allocate new service - should get 40203 (skip cooldown 40201)
+    (let [$new (port.allocate "new-service")]
+      (assert (= (get $new "port") 40203) "should skip cooldown port")))))
+
+;; ==================== SUMMARY ====================
+
+(print "")
+(print "════════════════════════════════════════")
+(print (str "Tests: " test-passed "/" test-count " passed"))
+(print "════════════════════════════════════════")
+
+(if (= test-passed test-count)
+  (print "✅ All tests passed!")
+  (print "❌ Some tests failed"))
