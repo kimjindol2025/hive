@@ -17,7 +17,7 @@
       (let [$content (file-read MONITORING_REGISTRY)]
         (json-parse $content))
       nil)
-    (catch [$e]
+    (catch [e]
       (throw {:error "MONITORING_REGISTRY_READ_FAILED"
               :message (str "Cannot read registry: " $e)}))))
 
@@ -27,7 +27,7 @@
     (do
       (file-mkdir SERVICES_DIR)
       (file-write MONITORING_REGISTRY (json-stringify $registry)))
-    (catch [$e]
+    (catch [e]
       (throw {:error "MONITORING_REGISTRY_WRITE_FAILED"
               :message (str "Cannot write registry: " $e)}))))
 
@@ -51,7 +51,7 @@
         "response_time_ms" (get $health "response_time_ms")
         "timestamp" (now-ms)
       })
-    (catch [$e]
+    (catch [e]
       {
         "app_name" $app-name
         "status" "error"
@@ -63,7 +63,7 @@
   "Collect system resource metrics"
   (try
     (health.check-system)
-    (catch [$e]
+    (catch [e]
       {
         "status" "unknown"
         "error" (str $e)
@@ -322,7 +322,7 @@
           "checks_count" (get $status "checks_count")
           "last_check" (get $status "last_check")
         }))
-    (catch [$e]
+    (catch [e]
       {
         "status" "error"
         "message" (str $e)

@@ -3,9 +3,9 @@
 ;; Service Create → Port Allocate → PM2 Start → Status → Stop
 ;; ============================================================
 
-(load "./service.fl")
-(load "./port.fl")
-(load "./pm2.fl")
+(load "platform/service.fl")
+(load "platform/port.fl")
+(load "platform/pm2.fl")
 
 (define TEST_SERVICE_NAME "e2e-test-service")
 
@@ -18,7 +18,7 @@
 ;; ==================== STEP 1: Service Create ====================
 
 (log-event "INFO" "STEP 1: service-create")
-(let [$result (service-create TEST_SERVICE_NAME "E2E Test Service")]
+(let [$result (service.create TEST_SERVICE_NAME "E2E Test Service")]
   (let [$status (get $result "status")
         $port (get $result "port")
         $path (get $result "path")]

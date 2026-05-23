@@ -26,7 +26,7 @@
     (if (fs:exists? TEST_SERVICES_DIR)
       (fs:rm-rf TEST_SERVICES_DIR))
     nil
-    (catch [$e]
+    (catch [e]
       (print "⚠️  Teardown warning:" (str $e)))))
 
 (defn test [$name $fn]
@@ -45,7 +45,7 @@
         ($fn)
         (+= test-passed 1)
         (print "✅ PASS:" $name))
-      (catch [$e]
+      (catch [e]
         (print "❌ FAIL:" $name)
         (print "   Error:" (str (get $e "message" (str $e))))))
     (teardown)))
@@ -63,7 +63,7 @@
     (let [$result (service.create "test-blog" "Test Blog")]
       (assert (= (get $result "status") "created") "status should be 'created'")
       (assert (= (get $result "service") "test-blog") "service name should match"))
-    (catch [$e]
+    (catch [e]
       (throw {:error "TEST_FAILED" :message (str "Expected success, got error: " (str $e))})))))
 
 ;; Test 2: Validate name - reject uppercase
@@ -124,7 +124,7 @@
 
         ;; If we reach here, test failed
         (throw {:error "DUPLICATE_NOT_PREVENTED" :message "Duplicate create should have thrown"}))
-      (catch [$e]
+      (catch [e]
         ;; Verify it's the right error
         (assert (= (get $e "error") "SERVICE_EXISTS")
                 (str "Expected SERVICE_EXISTS error, got: " (str $e)))))))
@@ -136,7 +136,7 @@
       (service.create "Blog_App" "Invalid")
       ;; If we reach here, test failed
       (throw {:error "INVALID_NOT_REJECTED" :message "Invalid name should have thrown"}))
-    (catch [$e]
+    (catch [e]
       ;; Verify it's the right error
       (assert (= (get $e "error") "SERVICE_INVALID_NAME")
               (str "Expected SERVICE_INVALID_NAME error, got: " (str $e)))))))

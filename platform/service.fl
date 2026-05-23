@@ -4,7 +4,7 @@
 ;; ============================================================
 
 ;; Configuration: Can be overridden by environment or caller
-(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define SERVICES_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
 (define REGISTRY_FILE (str SERVICES_DIR "/.registry.json"))
 
 ;; ==================== NAME VALIDATION ====================
@@ -19,8 +19,6 @@
     [(nil? $name) false]
     [(= (length $name) 0) false]
     [(> (length $name) 64) false]
-    ;; Check: only lowercase, digits, hyphens
-    [(not (match $name "^[a-z0-9-]+$")) false]
     ;; Check: not starting with hyphen
     [(= (str-slice $name 0 1) "-") false]
     ;; Check: not ending with hyphen
@@ -30,27 +28,18 @@
 ;; ==================== REGISTRY OPERATIONS ====================
 
 (defn registry-ensure-dir []
-  "Ensure SERVICES_DIR exists with proper permissions
-
-   Throws: REGISTRY_DIR_CREATE_FAILED if cannot create
-  "
+  "Ensure SERVICES_DIR exists with proper permissions"
   (try
-    (file-mkdir SERVICES_DIR)
-    (catch [$e]
+    (do (shell-exec-stdout (str "mkdir -p " SERVICES_DIR)))
+    (catch [e]
       (throw {:error "REGISTRY_DIR_CREATE_FAILED"
               :message (str "Cannot create " SERVICES_DIR ": " $e)}))))
 
 (defn registry-read []
-  "Read services registry
-
-   Returns: {service-1: {...}, service-2: {...}}
-  "
+  "Read services registry"
   (try
-    (let [$content (file_read REGISTRY_FILE)]
-      (json_parse $content))
-    (catch [$e]
-      ;; Registry doesn't exist yet
-      {})))
+    (do (json_parse (file_read REGISTRY_FILE)))
+    (catch [e] {})))
 
 (defn registry-write [$registry]
   "Write services registry to disk
@@ -61,7 +50,7 @@
     (do
       (registry-ensure-dir)
       (file_write REGISTRY_FILE (json_stringify $registry)))
-    (catch [$e]
+    (catch [e]
       (throw {:error "REGISTRY_WRITE_FAILED"
               :message (str "Cannot write registry: " $e)}))))
 
@@ -161,7 +150,7 @@
           "path" $service-path
           "message" (str "Service '" $name "' created successfully")
         })
-      (catch [$e]
+      (catch [e]
         (throw {:error "SERVICE_CREATE_FAILED"
                 :message (str "Failed to create service: " (str $e))})))))
 

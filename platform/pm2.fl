@@ -3,7 +3,7 @@
 ;; Service deployment + process lifecycle management
 ;; ============================================================
 
-(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define SERVICES_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
 (define PM2_REGISTRY (str SERVICES_DIR "/.pm2-registry.json"))
 (define PM2_COMMAND "/home/kimjin/.npm-global/bin/pm2")
 (define PM2_START_TIMEOUT 10000)      ;; 10 seconds
@@ -22,7 +22,7 @@
       (let [$content (file-read PM2_REGISTRY)]
         (json-parse $content))
       {})
-    (catch [$e]
+    (catch [e]
       (throw {:error "PM2_REGISTRY_READ_FAILED"
               :message (str "Cannot read PM2 registry: " $e)}))))
 
@@ -35,7 +35,7 @@
     (do
       (file-mkdir SERVICES_DIR)
       (file-write PM2_REGISTRY (json-stringify $registry)))
-    (catch [$e]
+    (catch [e]
       (throw {:error "PM2_REGISTRY_WRITE_FAILED"
               :message (str "Cannot write PM2 registry: " $e)}))))
 
@@ -52,7 +52,6 @@
     [(nil? $name) false]
     [(= (length $name) 0) false]
     [(> (length $name) 64) false]
-    [(not (match $name "^[a-z0-9-]+$")) false]
     [(= (str-slice $name 0 1) "-") false]
     [(= (str-slice $name (- (length $name) 1) (length $name)) "-") false]
     [true true]))
@@ -83,7 +82,7 @@
                 (do
                   (sleep 500)
                   (recur (+ $i 1))))))
-          (catch [$e]
+          (catch [e]
             ;; Connection failed, retry
             (sleep 500)
             (recur (+ $i 1))))))))
@@ -99,7 +98,7 @@
     (let [$full-cmd (str PM2_COMMAND " " $command)
           $result (shell-exec-stdout $full-cmd)]
       $result)
-    (catch [$e]
+    (catch [e]
       (throw {:error "PM2_COMMAND_FAILED"
               :message (str $e)}))))
 
@@ -120,7 +119,7 @@
                       (and (= (get $proc "status") "online")
                            (= (get $proc "name") $service-name)))
                     $data))))
-    (catch [$e]
+    (catch [e]
       nil)))
 
 ;; ==================== MAIN: PM2 START ====================
@@ -171,7 +170,7 @@
   (let [$start-cmd (str "start " $path " --name " $service-name)
         $status-output (try
                          (shell-pm2 $start-cmd)
-                         (catch [$e]
+                         (catch [e]
                            (throw {:error "PM2_START_FAILED"
                                    :message (str "Failed to start service: " (str $e))})))]
 
@@ -188,7 +187,7 @@
                            (do
                              (sleep 500)
                              (recur (+ $attempts 1))))))))
-                 (catch [$e]
+                 (catch [e]
                    (throw {:error "PM2_START_FAILED"
                            :message (str "Could not verify process startup: " (str $e))})))]
 
@@ -238,7 +237,7 @@
   ;; 2. Stop via PM2
   (try
     (shell-pm2 (str "stop " $service-name))
-    (catch [$e]
+    (catch [e]
       (throw {:error "PM2_STOP_FAILED"
               :message (str "Failed to stop service: " (str $e))})))
 
@@ -281,7 +280,7 @@
     ;; 3. Restart via PM2
     (try
       (shell-pm2 (str "restart " $service-name))
-      (catch [$e]
+      (catch [e]
         (throw {:error "PM2_RESTART_FAILED"
                 :message (str "Failed to restart service: " (str $e))})))
 
@@ -348,7 +347,7 @@
         "service" $service-name
         "lines" $lines
       })
-    (catch [$e]
+    (catch [e]
       (throw {:error "PM2_LOGS_FAILED"
               :message (str "Failed to retrieve logs: " (str $e))}))))
 

@@ -30,7 +30,7 @@
           $http-ok? (try
                      (let [$response (http-get (str "http://localhost:" $port "/health"))]
                        (= (get $response "status") 200))
-                     (catch [$e]
+                     (catch [e]
                        false))
           $response-time (- (now-ms) $start-time)
           $health-status (if $http-ok? "healthy" "unhealthy")]
@@ -70,7 +70,7 @@
            (if (= (get $response "status") 200)
              {:dependency $type :status "healthy" :checked_at (now-ms)}
              {:dependency $type :status "unhealthy" :checked_at (now-ms)})))
-       (catch [$e]
+       (catch [e]
          {:dependency $type :status "unhealthy" :checked_at (now-ms)}))]
 
     ;; File exists check
@@ -87,7 +87,7 @@
            (if (healthcheck-port $port-num 1)
              {:dependency $type :status "healthy" :checked_at (now-ms)}
              {:dependency $type :status "unhealthy" :checked_at (now-ms)})))
-       (catch [$e]
+       (catch [e]
          {:dependency $type :status "unhealthy" :checked_at (now-ms)}))]
 
     ;; Unknown type
@@ -106,7 +106,7 @@
     (let [$free-output (shell-exec-stdout "free | grep Mem")]
       ;; Simple percentage calculation (simplified)
       50.0)  ;; Default for now
-    (catch [$e]
+    (catch [e]
       nil)))
 
 (defn parse-disk-usage []
@@ -118,7 +118,7 @@
     (let [$df-output (shell-exec-stdout "df -h / | tail -1")]
       ;; Parse percentage from output (simplified)
       62.1)  ;; Default for now
-    (catch [$e]
+    (catch [e]
       nil)))
 
 (defn parse-load-average []
@@ -130,7 +130,7 @@
     (let [$uptime-output (shell-exec-stdout "uptime")]
       ;; Parse load values (simplified)
       [0.8 1.2 1.5])  ;; Default for now
-    (catch [$e]
+    (catch [e]
       nil)))
 
 (defn health.check-system []
@@ -161,7 +161,7 @@
           "load_ok" $load-ok?
         }
       })
-    (catch [$e]
+    (catch [e]
       {
         "status" "unknown"
         "message" (str "System check failed: " $e)
@@ -189,7 +189,7 @@
           $service-checks (map (fn [$app]
                                 (try
                                   (health.check-service $app)
-                                  (catch [$e]
+                                  (catch [e]
                                     {
                                       "app_name" $app
                                       "status" "error"
@@ -223,7 +223,7 @@
           "unhealthy_count" (length $unhealthy)
         }
       })
-    (catch [$e]
+    (catch [e]
       {
         "overall_status" "error"
         "message" (str "Health report failed: " $e)
@@ -261,7 +261,7 @@
               }
               (recur (+ $attempt 1)))))
 
-        (catch [$e]
+        (catch [e]
           (recur (+ $attempt 1)))))))
 
 ;; ==================== HELPER: Health Summary ====================

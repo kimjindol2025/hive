@@ -34,7 +34,7 @@
        (try
          (let [$content (file-read $deployrc-path)]
            (json-parse $content))
-         (catch [$e]
+         (catch [e]
            (throw {:error "DEPLOY_CONFIG_INVALID"
                    :message (str "Cannot parse .deployrc.json: " $e)})))]
 
@@ -71,7 +71,7 @@
     (do
       (shell-exec-stdout "pm2 -v")
       true)
-    (catch [$e]
+    (catch [e]
       false)))
 
 (defn deploy-check-port-available? [$port]
@@ -114,9 +114,9 @@
       (try
         (file-write DEPLOY_LOG_FILE
                    (str (file-read DEPLOY_LOG_FILE) $log-entry))
-        (catch [$e]
+        (catch [e]
           (file-write DEPLOY_LOG_FILE $log-entry))))
-    (catch [$e]
+    (catch [e]
       nil)))  ;; Silent fail for logging
 
 ;; ==================== MAIN: DEPLOY RUN ====================
@@ -189,7 +189,7 @@
                   "timestamp" (now-ms)
                   "duration" $duration
                 }))))))
-    (catch [$e]
+    (catch [e]
       ;; Log error
       (deploy-log (str "Deployment failed: " (get $e "message")))
 
@@ -240,7 +240,7 @@
           "port" $port
           "timestamp" (now-ms)
         }))
-    (catch [$e]
+    (catch [e]
       (deploy-log (str "Rollback failed: " (get $e "message")))
       (throw {:error "DEPLOY_ROLLBACK_FAILED"
               :message (str "Rollback failed: " (get $e "message"))}))))
@@ -267,7 +267,7 @@
             $lines (str-split $content "\n")]
         (take 100 (reverse $lines)))
       [])
-    (catch [$e]
+    (catch [e]
       [])))
 
 ;; ==================== EXPORTS ====================

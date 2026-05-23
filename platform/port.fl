@@ -5,7 +5,7 @@
 
 (define PORT_MIN 40200)
 (define PORT_MAX 40999)
-(define PORTS_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define PORTS_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
 (define PORTS_REGISTRY (str PORTS_DIR "/.ports.json"))
 (define COOLDOWN_SECS 300)
 

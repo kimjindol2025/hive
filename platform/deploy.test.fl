@@ -21,7 +21,7 @@
     (if (file-exists? TEST_SERVICES_DIR)
       (try
         (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
-        (catch [$e]
+        (catch [e]
           (print "⚠️  Setup: cleanup failed: " (str $e)))))
     (file-mkdir TEST_SERVICES_DIR)
     ;; Create sample service directories
@@ -38,10 +38,10 @@
       (if (file-exists? TEST_SERVICES_DIR)
         (try
           (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
-          (catch [$e]
+          (catch [e]
             (print "⚠️  Teardown: cleanup failed: " (str $e)))))
       nil)
-    (catch [$e]
+    (catch [e]
       (print "⚠️  Teardown warning:" (str $e)))))
 
 (defn test [$name $fn]
@@ -54,7 +54,7 @@
         ($fn)
         (+= test-passed 1)
         (print "✅ PASS:" $name))
-      (catch [$e]
+      (catch [e]
         (print "❌ FAIL:" $name)
         (print "   Error:" (str (get $e "message" (str $e))))))
     (teardown)))
@@ -72,7 +72,7 @@
     (do
       (deploy-read-config (str TEST_SERVICES_DIR "/test-app"))
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "DEPLOY_CONFIG_NOT_FOUND") "error code check")))))
 
 ;; Test 2: Check PM2 installation
@@ -138,7 +138,7 @@
       (let [$result (deploy.run (str TEST_SERVICES_DIR "/test-app"))]
         ;; If we reach here, deployment failed (expected without PM2)
         (throw {:error "TEST_FAILED" :message "Should have failed without PM2"})))
-    (catch [$e]
+    (catch [e]
       ;; Verify error structure is proper
       (assert (not (nil? (get $e "error"))) "error should have error code")
       (assert (not (nil? (get $e "message"))) "error should have message")))))
@@ -159,7 +159,7 @@
     (do
       (deploy.rollback "nonexistent")
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "DEPLOY_APP_NOT_FOUND") "error code check")))))
 
 ;; Test 13: Environment validation with PM2 check

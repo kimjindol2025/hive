@@ -31,7 +31,7 @@
     (do
       (if (fs:exists? TEST_SERVICES_DIR)
         (fs:rm-rf TEST_SERVICES_DIR)))
-    (catch [$e]
+    (catch [e]
       (print "⚠️  Teardown warning:" (str $e)))))
 
 (defn test [$name $fn]
@@ -44,7 +44,7 @@
         ($fn)
         (+= test-passed 1)
         (print "✅ PASS:" $name))
-      (catch [$e]
+      (catch [e]
         (print "❌ FAIL:" $name)
         (print "   Error:" (str (get $e "message" (str $e))))))
     (teardown)))
@@ -63,7 +63,7 @@
       (assert (= (get $result "status") "started") "status should be started")
       (assert (= (get $result "service") "blog") "service name should match")
       (assert (= (get $result "port") 40200) "port should match"))
-    (catch [$e]
+    (catch [e]
       ;; In test environment without real PM2, we expect this to fail with specific error
       ;; For now, just verify the error structure
       (assert (not (nil? (get $e "error"))) "error should have error code")))))
@@ -74,7 +74,7 @@
     (do
       (pm2-start "Blog_Service" (str TEST_SERVICES_DIR "/blog.fl") 40200)
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_INVALID_SERVICE_NAME") "error code check")))))
 
 ;; Test 3: Reject path not found
@@ -83,7 +83,7 @@
     (do
       (pm2-start "blog" "/nonexistent/path.fl" 40200)
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PATH_NOT_FOUND") "error code check")))))
 
 ;; Test 4: Reject port out of range (below)
@@ -92,7 +92,7 @@
     (do
       (pm2-start "blog" (str TEST_SERVICES_DIR "/blog.fl") 39999)
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PORT_OUT_OF_RANGE") "error code check")))))
 
 ;; Test 5: Reject port out of range (above)
@@ -101,7 +101,7 @@
     (do
       (pm2-start "blog" (str TEST_SERVICES_DIR "/blog.fl") 41000)
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PORT_OUT_OF_RANGE") "error code check")))))
 
 ;; Test 6: Registry file is created on first write
@@ -111,7 +111,7 @@
       (pm2-start "blog" (str TEST_SERVICES_DIR "/blog.fl") 40200)
       ;; PM2 not available, so this will fail
       (throw {:error "TEST_FAILED" :message "Should have thrown without PM2"}))
-    (catch [$e]
+    (catch [e]
       ;; Verify error is properly structured
       (assert (or (= (get $e "error") "PM2_START_FAILED")
                   (= (get $e "error") "PM2_COMMAND_FAILED"))
@@ -140,7 +140,7 @@
         (pm2-stop "blog")
         ;; Without PM2, this should fail
         (throw {:error "TEST_FAILED" :message "Should have failed without PM2"}))
-      (catch [$e]
+      (catch [e]
         ;; Verify error structure
         (assert (or (= (get $e "error") "PM2_STOP_FAILED")
                     (= (get $e "error") "PM2_COMMAND_FAILED"))
@@ -155,7 +155,7 @@
     (do
       (pm2-stop "nonexistent")
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PROCESS_NOT_FOUND") "error code check")))))
 
 ;; Test 9: Restart service (after manually adding to registry)
@@ -178,7 +178,7 @@
         (pm2-restart "blog"))
       ;; Will fail without real PM2, but structure is tested
       )
-    (catch [$e]
+    (catch [e]
       ;; In test environment, pm2 restart will fail
       nil))))
 
@@ -188,7 +188,7 @@
     (do
       (pm2-restart "nonexistent")
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PROCESS_NOT_FOUND") "error code check")))))
 
 ;; Test 11: Get status (empty registry)
@@ -225,7 +225,7 @@
     (do
       (pm2-logs "nonexistent")
       (throw {:error "TEST_FAILED" :message "Should have thrown"}))
-    (catch [$e]
+    (catch [e]
       (assert (= (get $e "error") "PM2_PROCESS_NOT_FOUND") "error code check")))))
 
 ;; Test 14: Get logs (with service in registry)
@@ -249,7 +249,7 @@
         ;; If we reach here, logs succeeded (unexpected without PM2)
         (throw {:error "TEST_FAILED" :message "Should have failed without PM2"}))
       )
-    (catch [$e]
+    (catch [e]
       ;; Verify error structure
       (assert (= (get $e "error") "PM2_LOGS_FAILED") "should be PM2_LOGS_FAILED error")
       (assert (not (nil? (get $e "message"))) "error should have message")))))
