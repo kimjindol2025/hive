@@ -14,7 +14,7 @@
 │                                                 │
 │  ┌─────────────────────────────────────────┐   │
 │  │  Service Abstraction Layer (Level 1)    │   │
-│  │  ├─ service-create()                    │   │
+│  │  ├─ service.create()                    │   │
 │  │  ├─ service-provision()                 │   │
 │  │  ├─ service-deploy()                    │   │
 │  │  └─ service-list()                      │   │
@@ -52,7 +52,7 @@
 ```
 1. CREATE          2. PROVISION       3. DEPLOY        4. OPERATE
 │                  │                  │                │
-service-create()   service-provision()  pm2 start       monitoring
+service.create()   service-provision()  pm2 start       monitoring
 │                  │                  │                │
 ├─ mkdir           ├─ server.fl       ├─ HTTP ready    ├─ Health check
 ├─ .projectrc      ├─ .env            ├─ Health check  ├─ Logs
@@ -139,7 +139,7 @@ Status: "in_progress" → "provisioned" → "deployed" → "running"
 
 **할당 규칙**:
 ```
-1. service-create() 호출
+1. service.create() 호출
    ↓
 2. 포트 레지스트리(40254)에 쿼리
    ↓
@@ -423,9 +423,9 @@ pm2 startup  # 부팅 시 자동 시작
 ### 서비스 생성 흐름
 
 ```
-service-create("myapp", "desc")
+service.create("myapp", "desc")
    ↓
-├─ port-allocate()
+├─ port.allocate()
 │  └─ 포트 레지스트리 쿼리
 │     └─ 40203 반환
 │
@@ -451,7 +451,7 @@ service-create("myapp", "desc")
 
 ### Phase 1 (현재): Service Abstraction
 ```
-✅ service-create()
+✅ service.create()
 ✅ service-provision()
 ✅ boilerplate-generate()
 ```

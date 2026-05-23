@@ -23,10 +23,10 @@ STEP-009 implements PM2 integration layer for service deployment, process lifecy
 
 | Function | Signature | Status |
 |----------|-----------|--------|
-| `pm2-start` | (service-name, path, port) → success/fail | Alpha v1.0 |
-| `pm2-stop` | (service-name) → success/fail | Alpha v1.0 |
+| `pm2.start` | (service-name, path, port) → success/fail | Alpha v1.0 |
+| `pm2.stop` | (service-name) → success/fail | Alpha v1.0 |
 | `pm2-restart` | (service-name) → success/fail | Alpha v1.0 |
-| `pm2-status` | () → status-object | Alpha v1.0 |
+| `pm2.status` | () → status-object | Alpha v1.0 |
 | `pm2-logs` | (service-name) → log-lines | Alpha v1.0 |
 
 ---
@@ -56,7 +56,7 @@ FAILURE: {:error "PM2_START_FAILED" :message "..."}
 
 ### 3. Health Check Integration
 
-After `pm2-start`, platform MUST verify process is healthy:
+After `pm2.start`, platform MUST verify process is healthy:
 ```lisp
 (let [$port (get $result "port")]
   (if (healthcheck-port $port 5000)  ;; 5 second timeout
@@ -81,7 +81,7 @@ After `pm2-start`, platform MUST verify process is healthy:
 
 **변경**: PM2_REGISTRY는 환경변수 기반 `SERVICES_DIR` 사용 (하드코딩 제거)
 
-### Function: pm2-start(service-name, path, port)
+### Function: pm2.start(service-name, path, port)
 
 **Purpose**: Launch service via PM2, verify health, register in local registry
 
@@ -119,7 +119,7 @@ After `pm2-start`, platform MUST verify process is healthy:
 }
 ```
 
-### Function: pm2-stop(service-name)
+### Function: pm2.stop(service-name)
 
 **Purpose**: Stop service via PM2, update registry
 
@@ -176,7 +176,7 @@ After `pm2-start`, platform MUST verify process is healthy:
 }
 ```
 
-### Function: pm2-status()
+### Function: pm2.status()
 
 **Purpose**: Get status of all managed services
 
@@ -302,10 +302,10 @@ If service doesn't respond within 5s, retry. After 3 retries fail, throw `HEALTH
 3. [User: Deploy to /services/blog]
    → Copy/build service files
 
-4. pm2-start("blog", "/services/blog/main.fl", 40200)
+4. pm2.start("blog", "/services/blog/main.fl", 40200)
    → {:status "started" :service "blog" :pid 1234 :port 40200}
 
-5. pm2-status()
+5. pm2.status()
    → {:blog {:status "running" :port 40200 :pid 1234}}
 
 6. pm2-logs("blog")
@@ -314,7 +314,7 @@ If service doesn't respond within 5s, retry. After 3 retries fail, throw `HEALTH
 7. [Later] pm2-restart("blog")
    → {:status "running" :service "blog"}
 
-8. [Later] pm2-stop("blog")
+8. [Later] pm2.stop("blog")
    → {:status "stopped" :service "blog"}
 ```
 

@@ -1,6 +1,6 @@
 # Hive: FreeLang AI Runtime Platform
 
-**상태**: Alpha v1.0 구현 완료 | STEP-009 운영 검증 중
+**상태**: Hive v0.1.0-alpha | STEP-007~012 구현 완료 | STEP-009 Mini E2E PASS
 
 > AI-Native Service Operating System을 FreeLang v11.7.11으로 구현합니다.
 
@@ -10,19 +10,20 @@
 
 ### STEP별 상태
 
-| STEP | 기능 | 상태 | 구현 | 운영검증 | 비고 |
+| STEP | 기능 | 상태 | 구현 | 운영검증 | 참고 |
 |------|------|------|------|---------|------|
-| **007** | Service Create | ✅ PASS | ✅ | ✅ | - |
-| **008** | Port Allocation | ✅ PASS | ✅ | ✅ | - |
-| **009** | PM2 Integration | 🟨 CONDITIONAL | ✅ | ⏳ | Mini E2E 대기 |
-| **010** | Deploy Engine | ✅ IMPL | ✅ | - | 사후 검증 |
-| **011** | Health Check | ✅ IMPL | ✅ | - | 사후 검증 |
-| **012** | Monitoring | ✅ IMPL | ✅ | - | 사후 검증 |
+| **007** | Service Create | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
+| **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
+| **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ⚠️ PARTIAL | Mini E2E PASS, 환경 제약 |
+| **010** | Deploy Engine | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
+| **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
+| **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 
-**상태 정의**:
-- **PASS**: 구현 + 운영 검증 완료
-- **CONDITIONAL**: 핵심 구현 완료, 운영 게이트 대기 (Mini E2E)
-- **IMPL**: 구현 완료, 단위 테스트 통과
+**상태 기준** (CAPABILITY-MATRIX 기준):
+- **✅ IMPLEMENTED**: 코드 구현 완료, 테스트 통과, 프로덕션 사용 가능
+- **⚠️ PARTIAL**: 핵심 기능 완료, 환경/고급 기능 제약 있음
+- **📋 PLANNED**: v1.1 이상 계획 중
+- **📄 SPEC_ONLY**: 명세만 작성, 미구현
 
 ---
 

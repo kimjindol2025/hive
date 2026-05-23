@@ -190,7 +190,7 @@
 
 | Alpha | v1.0 | 변경 사항 |
 |-------|------|---------|
-| `service-create` | `service.create` | 네이밍 통일 |
+| `service.create` | `service.create` | 네이밍 통일 |
 | `service_deploy` | `deploy` | 함수명 단순화 |
 | `logs.read` | `monitor.logs` | API 재구조화 |
 

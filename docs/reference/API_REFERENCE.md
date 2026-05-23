@@ -228,7 +228,7 @@ data
 ### 1️⃣ 기본 흐름
 
 ```
-service-create("myapp", "My app")
+service.create("myapp", "My app")
         ↓
 service-provision("myapp", "A")
         ↓
