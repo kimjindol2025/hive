@@ -29,6 +29,17 @@
 
 ;; ==================== REGISTRY OPERATIONS ====================
 
+(defn registry-ensure-dir []
+  "Ensure SERVICES_DIR exists with proper permissions
+
+   Throws: REGISTRY_DIR_CREATE_FAILED if cannot create
+  "
+  (try
+    (fs:mkdir-p SERVICES_DIR)
+    (catch [$e]
+      (throw {:error "REGISTRY_DIR_CREATE_FAILED"
+              :message (str "Cannot create " SERVICES_DIR ": " $e)}))))
+
 (defn registry-read []
   "Read services registry
 
