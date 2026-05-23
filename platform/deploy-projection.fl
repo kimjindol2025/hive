@@ -107,12 +107,12 @@
 
 (defn extract-deploy-ids [$events]
   "Extract unique deploy IDs from event list"
-  (let [[$ids (map (fn [$e] (get $e :deploy_id)) $events)]
-        [$unique {}]]
-    (do
-      (for-each [$id $ids]
-        (assoc $unique $id true))
-      (keys $unique))))
+  (let [[$ids (map (fn [$e] (get $e :deploy_id)) $events)]]
+    (keys
+      (reduce
+        (fn [$acc $id] (assoc $acc $id true))
+        {}
+        $ids))))
 
 ;; ==================== DEPLOYMENT VIEW ====================
 

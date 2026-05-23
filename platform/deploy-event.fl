@@ -7,9 +7,9 @@
 
 ;; ==================== EVENT STORE ====================
 
-(define EVENT_LOG [])
-(define DEPLOY_ID_COUNTER 0)
-(define NEXT_EVENT_ID 0)
+(define EVENT_LOG (atom []))
+(define DEPLOY_ID_COUNTER (atom 0))
+(define NEXT_EVENT_ID (atom 0))
 
 ;; ==================== EVENT RECORD ====================
 
@@ -29,9 +29,9 @@
    Invariant I4: All events logged for audit trail
   "
   (let [[$timestamp (now)]
-        [$event-id (+ NEXT_EVENT_ID 1)]]
+        [$event-id (+ @NEXT_EVENT_ID 1)]]
     (do
-      (set! NEXT_EVENT_ID $event-id)
+      (swap! NEXT_EVENT_ID (fn [$_] $event-id))
       {
         :event_id $event-id
         :event_type $event-type
@@ -53,7 +53,7 @@
   "
   (try
     (do
-      (set! EVENT_LOG (append EVENT_LOG $event))
+      (swap! EVENT_LOG (fn [$log] (append $log $event)))
       {:appended true :event_id (get $event :event_id)})
     (catch $e
       (throw (str "Failed to append event: " (get $e "message"))))))
@@ -67,22 +67,18 @@
 
    Returns: [events]
   "
-  (let [[$result []]]
-    (do
-      (for-each [$event EVENT_LOG]
-        (if (= (get $event :service_name) $service-name)
-          (if (or (nil? $deploy-id) (= (get $event :deploy_id) $deploy-id))
-            (set! $result (append $result $event)))))
-      $result)))
+  (filter
+    (fn [$event]
+      (and
+        (= (get $event :service_name) $service-name)
+        (or (nil? $deploy-id) (= (get $event :deploy_id) $deploy-id))))
+    @EVENT_LOG))
 
 (defn get-deployment-events [$deploy-id]
   "Get all events for specific deployment"
-  (let [[$result []]]
-    (do
-      (for-each [$event EVENT_LOG]
-        (if (= (get $event :deploy_id) $deploy-id)
-          (set! $result (append $result $event))))
-      $result)))
+  (filter
+    (fn [$event] (= (get $event :deploy_id) $deploy-id))
+    @EVENT_LOG))
 
 ;; ==================== EVENT EMISSION ====================
 
@@ -104,17 +100,17 @@
 
    Invariant I1: deploy_id is monotonically increasing
   "
-  (let [[$id (+ DEPLOY_ID_COUNTER 1)]]
+  (let [[$id (+ @DEPLOY_ID_COUNTER 1)]]
     (do
-      (set! DEPLOY_ID_COUNTER $id)
+      (swap! DEPLOY_ID_COUNTER (fn [$_] $id))
       $id)))
 
 (defn reset-deploy-counter []
   "Reset deploy counter (for testing only)"
   (do
-    (set! DEPLOY_ID_COUNTER 0)
-    (set! NEXT_EVENT_ID 0)
-    (set! EVENT_LOG [])))
+    (swap! DEPLOY_ID_COUNTER (fn [$_] 0))
+    (swap! NEXT_EVENT_ID (fn [$_] 0))
+    (swap! EVENT_LOG (fn [$_] []))))
 
 ;; ==================== EVENT QUERIES ====================
 
@@ -131,13 +127,10 @@
 
 (defn events-by-type [$deploy-id $event-type]
   "Get all events of specific type for deployment"
-  (let [[$events (get-deployment-events $deploy-id)]
-        [$filtered []]]
-    (do
-      (for-each [$event $events]
-        (if (= (get $event :event_type) $event-type)
-          (set! $filtered (append $filtered $event))))
-      $filtered)))
+  (let [[$events (get-deployment-events $deploy-id)]]
+    (filter
+      (fn [$event] (= (get $event :event_type) $event-type))
+      $events)))
 
 ;; ==================== EXPORTS ====================
 
