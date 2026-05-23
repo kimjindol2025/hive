@@ -2,11 +2,12 @@
 ;; STEP-008: Port Allocation Manager Tests
 ;; ============================================================
 
-(load "./port.fl")
-
-;; Test isolation: Use temporary directory
+;; Test isolation: Set environment BEFORE loading module
 (define TEST_PORTS_DIR "./test-ports")
 (setenv "HIVE_SERVICES_DIR" TEST_PORTS_DIR)
+
+;; Now load port.fl (reads env at module init)
+(load "./port.fl")
 
 (define test-count 0)
 (define test-passed 0)
@@ -105,7 +106,7 @@
         (port.reserve 40200)
         (throw {:error "TEST_FAILED" :message "Should have thrown"}))
       (catch [$e]
-        (assert (= (get $e "error") "PORT_ALREADY_ALLOCATED") "error code check"))))))
+        (assert (= (get $e "error") "PORT_ALLOCATED") "error code check")))))
 
 ;; Test 8: Port status reports all ports
 (test "port.status: reports allocated and free ports" (fn []

@@ -160,7 +160,7 @@
   "Reserve a specific port
 
    Returns: {:port 40200 :status \"reserved\"}
-   Throws: PORT_OUT_OF_RANGE, PORT_ALREADY_ALLOCATED
+   Throws: PORT_OUT_OF_RANGE, PORT_ALLOCATED, PORT_RESERVED
 
    Use case:
    - Testing (fixed port)
@@ -174,23 +174,27 @@
   (let [$registry (ports-read)
         $entry (get $registry (str $port))]
     (if (and (not (nil? $entry))
-             (or (= (get $entry "status") "allocated")
-                 (= (get $entry "status") "reserved")))
-      (throw {:error "PORT_ALREADY_ALLOCATED"
-              :message (str "Port " $port " already in use")})
+             (= (get $entry "status") "allocated"))
+      (throw {:error "PORT_ALLOCATED"
+              :message (str "Port " $port " already allocated to service")})
 
-      ;; Reserve port
-      (let [$updated-entry {
+      (if (and (not (nil? $entry))
+               (= (get $entry "status") "reserved"))
+        (throw {:error "PORT_RESERVED"
+                :message (str "Port " $port " already reserved")})
+
+        ;; Reserve port
+        (let [$updated-entry {
+                "status" "reserved"
+                "reserved_at" (now)
+              }
+              $updated (assoc $registry (str $port) $updated-entry)]
+          (do
+            (ports-write $updated)
+            {
+              "port" $port
               "status" "reserved"
-              "reserved_at" (now)
-            }
-            $updated (assoc $registry (str $port) $updated-entry)]
-        (do
-          (ports-write $updated)
-          {
-            "port" $port
-            "status" "reserved"
-          })))))
+            })))))))
 
 ;; ==================== PORT STATUS ====================
 
