@@ -1,0 +1,345 @@
+;; ============================================================
+;; STEP-012: Monitoring System (모니터링)
+;; Service monitoring, metrics collection, alerting
+;; ============================================================
+
+(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define MONITORING_REGISTRY (str SERVICES_DIR "/.monitoring.json"))
+(define MONITORING_INTERVAL 30000)  ;; ms (30 seconds default)
+(define MAX_METRICS_HISTORY 1000)
+
+;; ==================== REGISTRY OPERATIONS ====================
+
+(defn monitoring-read-registry []
+  "Read monitoring registry from disk"
+  (try
+    (if (file-exists? MONITORING_REGISTRY)
+      (let [$content (file-read MONITORING_REGISTRY)]
+        (json-parse $content))
+      nil)
+    (catch [$e]
+      (throw {:error "MONITORING_REGISTRY_READ_FAILED"
+              :message (str "Cannot read registry: " $e)}))))
+
+(defn monitoring-write-registry [$registry]
+  "Write monitoring registry to disk"
+  (try
+    (do
+      (file-mkdir SERVICES_DIR)
+      (file-write MONITORING_REGISTRY (json-stringify $registry)))
+    (catch [$e]
+      (throw {:error "MONITORING_REGISTRY_WRITE_FAILED"
+              :message (str "Cannot write registry: " $e)}))))
+
+(defn monitoring-is-running? []
+  "Check if monitor is currently running"
+  (let [$registry (monitoring-read-registry)]
+    (and (not (nil? $registry))
+         (= (get $registry "status") "running"))))
+
+;; ==================== METRICS COLLECTION ====================
+
+(defn collect-service-metrics [$app-name]
+  "Collect metrics for single service"
+  (try
+    (let [$health (health.check-service $app-name)]
+      {
+        "app_name" $app-name
+        "status" (get $health "status")
+        "port" (get $health "port")
+        "pid" (get $health "pid")
+        "response_time_ms" (get $health "response_time_ms")
+        "timestamp" (now-ms)
+      })
+    (catch [$e]
+      {
+        "app_name" $app-name
+        "status" "error"
+        "error" (get $e "message")
+        "timestamp" (now-ms)
+      })))
+
+(defn collect-system-metrics []
+  "Collect system resource metrics"
+  (try
+    (health.check-system)
+    (catch [$e]
+      {
+        "status" "unknown"
+        "error" (str $e)
+      })))
+
+(defn collect-all-metrics []
+  "Collect comprehensive metrics snapshot
+
+   Returns: {services [...] system {...} timestamp}
+  "
+  (let [$pm2-registry (pm2-registry-read)
+        $all-apps (keys $pm2-registry)
+
+        $service-metrics (map (fn [$app]
+                               (collect-service-metrics $app))
+                             $all-apps)
+
+        $system-metrics (collect-system-metrics)]
+    {
+      "timestamp" (now-ms)
+      "services" $service-metrics
+      "system" $system-metrics
+    }))
+
+;; ==================== MAIN: MONITORING START ====================
+
+(defn monitoring.start [&optional [$interval-ms MONITORING_INTERVAL]]
+  "Start monitoring system with periodic health checks
+
+   Returns: {:monitor_id \"..\" :status \"running\" :interval_ms}
+   Throws: MONITOR_ALREADY_RUNNING
+  "
+  (if (monitoring-is-running?)
+    (throw {:error "MONITOR_ALREADY_RUNNING"
+            :message "Monitoring system already running"}))
+
+  (let [$monitor-id (str "monitor-" (now-ms))
+        $registry {
+          "monitor_id" $monitor-id
+          "status" "running"
+          "interval_ms" $interval-ms
+          "checks_count" 0
+          "started_at" (now-ms)
+          "metrics" []
+          "alerts" []
+        }]
+
+    ;; Save registry
+    (monitoring-write-registry $registry)
+
+    {
+      "monitor_id" $monitor-id
+      "status" "running"
+      "interval_ms" $interval-ms
+      "message" (str "Monitoring started (interval: " $interval-ms "ms)")
+    }))
+
+;; ==================== MAIN: MONITORING STOP ====================
+
+(defn monitoring.stop []
+  "Stop monitoring system
+
+   Returns: {:status \"stopped\" :monitor_id}
+   Throws: MONITOR_NOT_RUNNING
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      (throw {:error "MONITOR_NOT_RUNNING"
+              :message "Monitoring system is not running"}))
+
+    (let [$monitor-id (get $registry "monitor_id")
+          $updated (assoc $registry "status" "stopped" "stopped_at" (now-ms))]
+      (monitoring-write-registry $updated)
+
+      {
+        "status" "stopped"
+        "monitor_id" $monitor-id
+        "message" "Monitoring stopped"
+      })))
+
+;; ==================== MAIN: MONITORING STATUS ====================
+
+(defn monitoring.get-status []
+  "Get current monitoring status
+
+   Returns: {status details}
+   Throws: None
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      {
+        "status" "not-running"
+        "message" "No active monitor"
+      }
+      {
+        "monitor_id" (get $registry "monitor_id")
+        "status" (get $registry "status")
+        "interval_ms" (get $registry "interval_ms")
+        "checks_count" (get $registry "checks_count")
+        "uptime_sec" (/ (- (now-ms) (get $registry "started_at")) 1000)
+        "started_at" (get $registry "started_at")
+        "last_check" (let [$metrics (get $registry "metrics")]
+                      (if (> (length $metrics) 0)
+                        (get (first (reverse $metrics)) "timestamp")
+                        "never"))
+      })))
+
+;; ==================== MAIN: MONITORING COLLECT ====================
+
+(defn monitoring.collect []
+  "Collect metrics snapshot and update registry
+
+   Returns: {metrics snapshot}
+   Throws: None (continues even if some checks fail)
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      {
+        "status" "not-running"
+        :message "Monitoring not active"
+      }
+      (let [$metrics (collect-all-metrics)
+            $metrics-list (get $registry "metrics")
+            $updated-list (if (>= (length $metrics-list) MAX_METRICS_HISTORY)
+                            (take (- MAX_METRICS_HISTORY 1)
+                                 (reverse (conj (reverse $metrics-list) $metrics)))
+                            (conj $metrics-list $metrics))
+            $checks (+ (get $registry "checks_count") 1)
+            $updated (assoc $registry "metrics" $updated-list "checks_count" $checks)]
+
+        ;; Save updated registry
+        (monitoring-write-registry $updated)
+
+        ;; Return current metrics
+        $metrics))))
+
+;; ==================== MAIN: MONITORING METRICS ====================
+
+(defn monitoring.get-metrics []
+  "Get latest collected metrics
+
+   Returns: {services [...] system {...} timestamp}
+   Throws: None
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      {
+        "status" "not-running"
+        "message" "No monitoring data"
+      }
+      (let [$metrics-list (get $registry "metrics")]
+        (if (= (length $metrics-list) 0)
+          {
+            "status" "no-data"
+            "message" "No metrics collected yet"
+          }
+          (first (reverse $metrics-list)))))))
+
+;; ==================== ALERTING ====================
+
+(defn monitoring.add-alert [$type $config]
+  "Add monitoring alert
+
+   Input:
+   - type: \"threshold|anomaly|service-down\"
+   - config: {:metric \"..\" :operator \"..\" :threshold ..}
+
+   Returns: {:alert_id \"..\" :status \"active\" ..}
+   Throws: MONITOR_ALERT_INVALID
+  "
+  (let [$valid-types ["threshold" "anomaly" "service-down"]]
+    (if (not (member? $type $valid-types))
+      (throw {:error "MONITOR_ALERT_INVALID"
+              :message (str "Invalid alert type: " $type)})))
+
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      (throw {:error "MONITOR_NOT_RUNNING"
+              :message "Monitoring system not running"}))
+
+    (let [$alert-id (str "alert-" (now-ms))
+          $alert {
+            "alert_id" $alert-id
+            "type" $type
+            "config" $config
+            "status" "active"
+            "created_at" (now-ms)
+          }
+          $alerts (conj (get $registry "alerts") $alert)
+          $updated (assoc $registry "alerts" $alerts)]
+
+      (monitoring-write-registry $updated)
+
+      {
+        "alert_id" $alert-id
+        "type" $type
+        "status" "active"
+        "created_at" (now-ms)
+      })))
+
+;; ==================== HELPER: Alert List ====================
+
+(defn monitoring.get-alerts []
+  "Get all active alerts
+
+   Returns: [alerts-array]
+   Throws: None
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      []
+      (get $registry "alerts"))))
+
+;; ==================== HELPER: Metrics History ====================
+
+(defn monitoring.get-metrics-history [&optional [$limit 100]]
+  "Get recent metrics history
+
+   Returns: [metrics-array]
+   Throws: None
+  "
+  (let [$registry (monitoring-read-registry)]
+    (if (nil? $registry)
+      []
+      (let [$metrics (get $registry "metrics")]
+        (take $limit (reverse $metrics))))))
+
+;; ==================== HELPER: Summary ====================
+
+(defn monitoring.summary []
+  "Get monitoring summary (quick overview)
+
+   Returns: {summary-map}
+   Throws: None
+  "
+  (try
+    (let [$status (monitoring.get-status)
+          $metrics (monitoring.get-metrics)
+          $alerts (monitoring.get-alerts)
+          $services (get $metrics "services")]
+
+      (let [$healthy-count (count (filter (fn [$svc]
+                                            (= (get $svc "status") "healthy"))
+                                          $services))
+            $unhealthy-count (- (length $services) $healthy-count)]
+
+        {
+          "monitor_status" (get $status "status")
+          "services_total" (length $services)
+          "services_healthy" $healthy-count
+          "services_unhealthy" $unhealthy-count
+          "active_alerts" (length (filter (fn [$alert]
+                                            (= (get $alert "status") "active"))
+                                          $alerts))
+          "uptime_sec" (get $status "uptime_sec")
+          "checks_count" (get $status "checks_count")
+          "last_check" (get $status "last_check")
+        }))
+    (catch [$e]
+      {
+        "status" "error"
+        "message" (str $e)
+      })))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  "start" monitoring.start
+  "stop" monitoring.stop
+  "get-status" monitoring.get-status
+  "collect" monitoring.collect
+  "get-metrics" monitoring.get-metrics
+  "add-alert" monitoring.add-alert
+  "get-alerts" monitoring.get-alerts
+  "get-metrics-history" monitoring.get-metrics-history
+  "summary" monitoring.summary
+})
+
+(print "✅ monitoring.fl loaded")

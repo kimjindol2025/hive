@@ -1,0 +1,218 @@
+;; ============================================================
+;; STEP-012: Monitoring System Tests
+;; ============================================================
+
+(define TEST_SERVICES_DIR "./test-monitoring-services")
+(setenv "HIVE_SERVICES_DIR" TEST_SERVICES_DIR)
+
+(load "./port.fl")
+(load "./service.fl")
+(load "./pm2.fl")
+(load "./health.fl")
+(load "./monitoring.fl")
+
+(define test-count 0)
+(define test-passed 0)
+
+;; ==================== TEST FRAMEWORK ====================
+
+(defn setup []
+  "Setup: Create temp directory"
+  (do
+    (if (file-exists? TEST_SERVICES_DIR)
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+    (file-mkdir TEST_SERVICES_DIR)))
+
+(defn teardown []
+  "Teardown: Clean up"
+  (try
+    (if (file-exists? TEST_SERVICES_DIR)
+      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+    nil
+    (catch [$e]
+      (print "⚠️  Teardown warning:" (str $e)))))
+
+(defn test [$name $fn]
+  "Test runner"
+  (do
+    (+= test-count 1)
+    (setup)
+    (try
+      (do
+        ($fn)
+        (+= test-passed 1)
+        (print "✅ PASS:" $name))
+      (catch [$e]
+        (print "❌ FAIL:" $name)
+        (print "   Error:" (str (get $e "message" (str $e))))))
+    (teardown)))
+
+(defn assert [$condition $message]
+  "Assert condition"
+  (if (not $condition)
+    (throw {:error "ASSERTION_FAILED" :message $message})))
+
+;; ==================== TESTS ====================
+
+;; Test 1: Start monitoring (without running already)
+(test "monitoring.start: success" (fn []
+  (let [$result (monitoring.start 30000)]
+    (assert (= (get $result "status") "running") "status should be running")
+    (assert (not (nil? (get $result "monitor_id"))) "should have monitor_id")
+    (assert (= (get $result "interval_ms") 30000) "interval should match"))))
+
+;; Test 2: Cannot start while running
+(test "monitoring.start: already running" (fn []
+  (try
+    (do
+      (monitoring.start 30000)
+      (monitoring.start 30000)  ;; Should fail
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "MONITOR_ALREADY_RUNNING") "error code check")))))
+
+;; Test 3: Get status (not running)
+(test "monitoring.get-status: not running" (fn []
+  (let [$result (monitoring.get-status)]
+    (assert (= (get $result "status") "not-running") "status should be not-running"))))
+
+;; Test 4: Start and get status
+(test "monitoring.get-status: running" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring.get-status)]
+      (assert (= (get $result "status") "running") "status should be running")
+      (assert (not (nil? (get $result "monitor_id"))) "should have monitor_id")
+      (assert (= (get $result "checks_count") 0) "checks should start at 0")))))
+
+;; Test 5: Stop monitoring
+(test "monitoring.stop: success" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring.stop)]
+      (assert (= (get $result "status") "stopped") "status should be stopped")))))
+
+;; Test 6: Stop when not running
+(test "monitoring.stop: not running" (fn []
+  (try
+    (do
+      (monitoring.stop)
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "MONITOR_NOT_RUNNING") "error code check")))))
+
+;; Test 7: Collect metrics (without running monitor)
+(test "monitoring.collect: no monitor" (fn []
+  (let [$result (monitoring.collect)]
+    (assert (= (get $result "status") "not-running") "should return not-running"))))
+
+;; Test 8: Collect metrics with monitor
+(test "monitoring.collect: with monitor" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring.collect)]
+      (assert (not (nil? (get $result "timestamp"))) "should have timestamp")
+      (assert (vector? (get $result "services")) "services should be array")))))
+
+;; Test 9: Get metrics (empty)
+(test "monitoring.get-metrics: empty" (fn []
+  (let [$result (monitoring.get-metrics)]
+    (assert (= (get $result "status") "not-running") "should be not-running"))))
+
+;; Test 10: Get metrics after collect
+(test "monitoring.get-metrics: with data" (fn []
+  (do
+    (monitoring.start 30000)
+    (monitoring.collect)
+    (let [$result (monitoring.get-metrics)]
+      (assert (not (nil? (get $result "timestamp"))) "should have timestamp")
+      (assert (not (nil? (get $result "system"))) "should have system metrics")))))
+
+;; Test 11: Add alert (valid type)
+(test "monitoring.add-alert: threshold" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring.add-alert "threshold"
+                                       {"metric" "memory" "threshold" 85})]
+      (assert (not (nil? (get $result "alert_id"))) "should have alert_id")
+      (assert (= (get $result "type") "threshold") "type should match")
+      (assert (= (get $result "status") "active") "should be active")))))
+
+;; Test 12: Add alert (invalid type)
+(test "monitoring.add-alert: invalid type" (fn []
+  (try
+    (do
+      (monitoring.start 30000)
+      (monitoring.add-alert "invalid-type" {})
+      (throw {:error "TEST_FAILED" :message "Should have thrown"}))
+    (catch [$e]
+      (assert (= (get $e "error") "MONITOR_ALERT_INVALID") "error code check")))))
+
+;; Test 13: Get alerts (empty)
+(test "monitoring.get-alerts: empty" (fn []
+  (let [$result (monitoring.get-alerts)]
+    (assert (vector? $result) "should be array")
+    (assert (= (length $result) 0) "should be empty"))))
+
+;; Test 14: Get alerts after adding
+(test "monitoring.get-alerts: with alerts" (fn []
+  (do
+    (monitoring.start 30000)
+    (monitoring.add-alert "threshold" {"metric" "memory"})
+    (let [$result (monitoring.get-alerts)]
+      (assert (> (length $result) 0) "should have alerts")))))
+
+;; Test 15: Metrics history
+(test "monitoring.get-metrics-history: empty" (fn []
+  (let [$result (monitoring.get-metrics-history 10)]
+    (assert (vector? $result) "should be array")
+    (assert (= (length $result) 0) "should be empty initially"))))
+
+;; Test 16: Metrics history after collect
+(test "monitoring.get-metrics-history: with data" (fn []
+  (do
+    (monitoring.start 30000)
+    (monitoring.collect)
+    (monitoring.collect)
+    (let [$result (monitoring.get-metrics-history 10)]
+      (assert (> (length $result) 0) "should have history")))))
+
+;; Test 17: Summary (not running)
+(test "monitoring.summary: not running" (fn []
+  (let [$result (monitoring.summary)]
+    (assert (= (get $result "monitor_status") "not-running")
+            "monitor_status should be not-running"))))
+
+;; Test 18: Summary with monitor
+(test "monitoring.summary: running" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring.summary)]
+      (assert (= (get $result "monitor_status") "running")
+              "monitor_status should be running")
+      (assert (not (nil? (get $result "services_total")))
+              "should have services_total")))))
+
+;; Test 19: Registry operations
+(test "monitoring-read-registry: none exists" (fn []
+  (let [$result (monitoring-read-registry)]
+    (assert (nil? $result) "should be nil when not running"))))
+
+;; Test 20: Registry write and read
+(test "monitoring-read-registry: after write" (fn []
+  (do
+    (monitoring.start 30000)
+    (let [$result (monitoring-read-registry)]
+      (assert (not (nil? $result)) "should read registry")
+      (assert (= (get $result "status") "running") "status should be running")))))
+
+;; ==================== SUMMARY ====================
+
+(print "")
+(print "════════════════════════════════════════")
+(print (str "Tests: " test-passed "/" test-count " passed"))
+(print "════════════════════════════════════════")
+
+(if (= test-passed test-count)
+  (print "✅ All tests passed!")
+  (print "❌ Some tests failed"))
