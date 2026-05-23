@@ -229,7 +229,7 @@
 | CSRF Protection (`auth-csrf-token`) | ✅ | v1.0 | SPEC-007 | FreeLang stdlib |
 | SQL Injection Prevention | ✅ | v1.0 | SPEC-007 | FreeLang stdlib |
 | HTTPS / TLS | 📄 | v1.0 | SPEC-007 | `platform/tls.fl` |
-| Rate Limiting | 📋 | v1.1 | SPEC-007 | `platform/rate-limit.fl` |
+| Rate Limiting | 📋 | v1.0 | SPEC-007 | `platform/rate-limit.fl` |
 | Security Headers | 📄 | v1.0 | SPEC-007 | `platform/headers.fl` |
 
 **Codex 검수 기준**:
