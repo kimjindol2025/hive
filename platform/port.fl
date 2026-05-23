@@ -7,249 +7,169 @@
 (define PORT_MAX 40999)
 (define PORTS_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
 (define PORTS_REGISTRY (str PORTS_DIR "/.ports.json"))
-(define COOLDOWN_SECS 300)  ;; 5 minutes
+(define COOLDOWN_SECS 300)
 
 ;; ==================== PORT REGISTRY OPERATIONS ====================
 
 (defn ports-read []
-  "Read port registry
-
-   Returns:
-   {
-     \"40200\": {\"service\": \"blog\", \"status\": \"allocated\", \"created_at\": \"...\"},
-     \"40201\": {\"status\": \"reserved\", \"reserved_at\": \"...\"},
-     \"40202\": {\"status\": \"released\", \"released_at\": \"...\"}
-   }
-  "
+  "Read port registry from disk"
   (try
     (if (file-exists? PORTS_REGISTRY)
-      (let [$content (file-read PORTS_REGISTRY)]
-        (json-parse $content))
+      (let [content (file-read PORTS_REGISTRY)]
+        (json-parse content))
       {})
-    (catch [$e]
+    (catch [e]
       (throw {:error "PORTS_READ_FAILED"
-              :message (str "Cannot read port registry: " $e)}))))
+              :message (str "Cannot read registry: " e)}))))
 
-(defn ports-write [$registry]
-  "Write port registry to disk
-
-   Throws: PORTS_WRITE_FAILED
-  "
+(defn ports-write [registry]
+  "Write port registry to disk"
   (try
     (do
       (file-mkdir PORTS_DIR)
-      (file-write PORTS_REGISTRY (json-stringify $registry)))
-    (catch [$e]
+      (file-write PORTS_REGISTRY (json-stringify registry)))
+    (catch [e]
       (throw {:error "PORTS_WRITE_FAILED"
-              :message (str "Cannot write port registry: " $e)}))))
+              :message (str "Cannot write registry: " e)}))))
 
 ;; ==================== PORT STATUS CHECK ====================
 
-(defn port-is-available? [$port $registry]
-  "Check if port is available (not allocated, not in cooldown)
-
-   Status check:
-   - allocated: occupied
-   - reserved: blocked
-   - released: check cooldown
-   - (missing): available
-  "
-  (let [$entry (get $registry (str $port))]
+(defn port-is-available? [port registry]
+  "Check if port is available (not allocated, not in cooldown)"
+  (let [entry (get registry (str port))]
     (cond
-      [(nil? $entry) true]  ;; Not in registry = available
-      [(= (get $entry "status") "allocated") false]  ;; In use
-      [(= (get $entry "status") "reserved") false]   ;; Reserved
-      [(= (get $entry "status") "released")
-       ;; Check cooldown: can reuse if > COOLDOWN_SECS since release
-       (let [$released-at (get $entry "released_at")
-             $now (time)]
-         (if (nil? $released-at)
+      [(nil? entry) true]
+      [(= (get entry "status") "allocated") false]
+      [(= (get entry "status") "reserved") false]
+      [(= (get entry "status") "released")
+       (let [released-at (get entry "released_at")
+             now (now-ms)]
+         (if (nil? released-at)
            true
-           (> (- $now $released-at) COOLDOWN_SECS)))]
+           (> (- now released-at) (* COOLDOWN_SECS 1000))))]
       [true true])))
 
 ;; ==================== PORT ALLOCATION ====================
 
-(defn port.allocate [$service-name]
-  "Allocate next available port for a service
-
-   Returns: {:port 40200 :service \"blog\" :status \"allocated\"}
-   Throws: PORT_RANGE_EXHAUSTED, PORT_INVALID_SERVICE_NAME
-
-   Port allocation strategy:
-   1. Find next available port (40200+)
-   2. Skip allocated, reserved
-   3. Skip cooldown (released < 5min ago)
-   4. Return first available
-  "
-  ;; Validate service name
-  (if (or (nil? $service-name) (= (length $service-name) 0))
+(defn port.allocate [service-name]
+  "Allocate next available port"
+  (if (or (nil? service-name) (= (length service-name) 0))
     (throw {:error "PORT_INVALID_SERVICE_NAME"
             :message "Service name required"}))
 
-  ;; Find available port
-  (let [$registry (ports-read)
-        $port (first
-          (filter (fn [$p] (port-is-available? $p $registry))
+  (let [registry (ports-read)
+        port (first
+          (filter (fn [p] (port-is-available? p registry))
                   (range PORT_MIN (+ PORT_MAX 1))))]
-    (if (nil? $port)
+    (if (nil? port)
       (throw {:error "PORT_RANGE_EXHAUSTED"
-              :message (str "No available ports in range " PORT_MIN "-" PORT_MAX)})
-
-      ;; Allocate port
-      (let [$entry {
-              "service" $service-name
+              :message (str "No ports available in " PORT_MIN "-" PORT_MAX)})
+      (let [entry {
+              "service" service-name
               "status" "allocated"
-              "created_at" (now)
+              "created_at" (now-ms)
             }
-            $updated (assoc $registry (str $port) $entry)]
+            updated (assoc registry (str port) entry)]
         (do
-          (ports-write $updated)
+          (ports-write updated)
           {
-            "port" $port
-            "service" $service-name
+            "port" port
+            "service" service-name
             "status" "allocated"
           })))))
 
 ;; ==================== PORT RELEASE ====================
 
-(defn port.release [$port]
-  "Release a port back to pool with cooldown
-
-   Returns: {:port 40200 :status \"released\"}
-   Throws: PORT_NOT_FOUND, PORT_ALREADY_RELEASED
-
-   Effect:
-   - Mark port as \"released\"
-   - Record release timestamp
-   - Cooldown: 5 minutes before reuse
-  "
-  ;; Validate port number
-  (if (or (< $port PORT_MIN) (> $port PORT_MAX))
+(defn port.release [port]
+  "Release a port back to pool with cooldown"
+  (if (or (< port PORT_MIN) (> port PORT_MAX))
     (throw {:error "PORT_OUT_OF_RANGE"
-            :message (str "Port must be between " PORT_MIN "-" PORT_MAX)}))
+            :message (str "Port must be " PORT_MIN "-" PORT_MAX)}))
 
-  (let [$registry (ports-read)
-        $entry (get $registry (str $port))]
-    (if (nil? $entry)
+  (let [registry (ports-read)
+        entry (get registry (str port))]
+    (if (nil? entry)
       (throw {:error "PORT_NOT_FOUND"
-              :message (str "Port " $port " not allocated")})
-
-      (if (= (get $entry "status") "released")
+              :message (str "Port " port " not allocated")})
+      (if (= (get entry "status") "released")
         (throw {:error "PORT_ALREADY_RELEASED"
-                :message (str "Port " $port " already released")})
-
-        ;; Release port with cooldown
-        (let [$updated-entry {
+                :message (str "Port " port " already released")})
+        (let [updated-entry {
                 "status" "released"
-                "released_at" (now)
-                "previous_service" (get $entry "service")
+                "released_at" (now-ms)
+                "previous_service" (get entry "service")
               }
-              $updated (assoc $registry (str $port) $updated-entry)]
+              updated (assoc registry (str port) updated-entry)]
           (do
-            (ports-write $updated)
+            (ports-write updated)
             {
-              "port" $port
+              "port" port
               "status" "released"
-              "cooldown_until" (+ (now) COOLDOWN_SECS)
+              "cooldown_until" (+ (now-ms) (* COOLDOWN_SECS 1000))
             }))))))
 
 ;; ==================== PORT RESERVATION ====================
 
-(defn port.reserve [$port]
-  "Reserve a specific port
-
-   Returns: {:port 40200 :status \"reserved\"}
-   Throws: PORT_OUT_OF_RANGE, PORT_ALLOCATED, PORT_RESERVED
-
-   Use case:
-   - Testing (fixed port)
-   - Migration (specific port requirement)
-  "
-  ;; Validate port number
-  (if (or (< $port PORT_MIN) (> $port PORT_MAX))
+(defn port.reserve [port]
+  "Reserve a specific port"
+  (if (or (< port PORT_MIN) (> port PORT_MAX))
     (throw {:error "PORT_OUT_OF_RANGE"
-            :message (str "Port must be between " PORT_MIN "-" PORT_MAX)}))
+            :message (str "Port must be " PORT_MIN "-" PORT_MAX)}))
 
-  (let [$registry (ports-read)
-        $entry (get $registry (str $port))]
-    (if (and (not (nil? $entry))
-             (= (get $entry "status") "allocated"))
+  (let [registry (ports-read)
+        entry (get registry (str port))]
+    (if (and (not (nil? entry))
+             (= (get entry "status") "allocated"))
       (throw {:error "PORT_ALLOCATED"
-              :message (str "Port " $port " already allocated to service")})
-
-      (if (and (not (nil? $entry))
-               (= (get $entry "status") "reserved"))
+              :message (str "Port " port " already allocated")})
+      (if (and (not (nil? entry))
+               (= (get entry "status") "reserved"))
         (throw {:error "PORT_RESERVED"
-                :message (str "Port " $port " already reserved")})
-
-        ;; Reserve port
-        (let [$updated-entry {
+                :message (str "Port " port " already reserved")})
+        (let [updated-entry {
                 "status" "reserved"
-                "reserved_at" (now)
+                "reserved_at" (now-ms)
               }
-              $updated (assoc $registry (str $port) $updated-entry)]
+              updated (assoc registry (str port) updated-entry)]
           (do
-            (ports-write $updated)
+            (ports-write updated)
             {
-              "port" $port
+              "port" port
               "status" "reserved"
-            })))))))
+            }))))))
 
 ;; ==================== PORT STATUS ====================
 
 (defn port.status []
-  "Get status of all ports
-
-   Returns:
-   {
-     \"40200\": {\"service\": \"blog\", \"status\": \"allocated\"},
-     \"40201\": {\"status\": \"reserved\"},
-     \"40202\": {\"status\": \"released\"},
-     ...
-   }
-  "
-  (let [$registry (ports-read)]
-    (do
-      ;; Add free ports to output
-      (let [$with-free (reduce (fn [$acc $port]
-                        (if (port-is-available? $port $registry)
-                          (assoc $acc (str $port) {"status" "free"})
-                          $acc))
-                      $registry
-                      (range PORT_MIN (+ PORT_MAX 1)))]
-        $with-free))))
+  "Get status of all ports"
+  (let [registry (ports-read)]
+    (reduce (fn [acc port]
+              (if (port-is-available? port registry)
+                (assoc acc (str port) {"status" "free"})
+                acc))
+            registry
+            (range PORT_MIN (+ PORT_MAX 1)))))
 
 ;; ==================== HELPER: Port stats ====================
 
 (defn port.stats []
-  "Get port allocation statistics
-
-   Returns:
-   {
-     \"total\": 800,
-     \"allocated\": 3,
-     \"reserved\": 2,
-     \"released\": 5,
-     \"available\": 790
-   }
-  "
-  (let [$status (port.status)
-        $total (+ 1 (- PORT_MAX PORT_MIN))]
+  "Get port allocation statistics"
+  (let [status (port.status)
+        total (+ 1 (- PORT_MAX PORT_MIN))]
     {
-      "total" $total
-      "allocated" (count (filter (fn [$entry]
-                                   (= (get (second $entry) "status") "allocated"))
-                                 $status))
-      "reserved" (count (filter (fn [$entry]
-                                  (= (get (second $entry) "status") "reserved"))
-                                $status))
-      "released" (count (filter (fn [$entry]
-                                  (= (get (second $entry) "status") "released"))
-                                $status))
-      "available" (count (filter (fn [$entry]
-                                   (= (get (second $entry) "status") "free"))
-                                 $status))
+      "total" total
+      "allocated" (count (filter (fn [entry]
+                                   (= (get (second entry) "status") "allocated"))
+                                 status))
+      "reserved" (count (filter (fn [entry]
+                                  (= (get (second entry) "status") "reserved"))
+                                status))
+      "released" (count (filter (fn [entry]
+                                  (= (get (second entry) "status") "released"))
+                                status))
+      "available" (count (filter (fn [entry]
+                                   (= (get (second entry) "status") "free"))
+                                 status))
     }))
 
 ;; ==================== EXPORTS ====================
