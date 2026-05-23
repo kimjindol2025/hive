@@ -1,0 +1,55 @@
+;; ============================================================
+;; STEP-007: Simplified Service Creation Test
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/core-v2.fl")
+
+(define TEST_NAME "test-hive-demo")
+(define TEST_DESC "Test service")
+
+;; ==================== TEST: Service Creation ====================
+
+(println "")
+(println "================================")
+(println "STEP-007: Service Creation Test")
+(println "================================")
+(println "")
+
+(println "📋 Test 1: Port Allocation")
+(try
+  (let [[$port (next-available-port)]]
+    (if (> $port 0)
+      (println (str "✅ Port allocated: " $port))
+      (println "❌ Port allocation failed")))
+  (catch $e
+    (println (str "❌ Error: " (get $e "message")))))
+
+(println "")
+(println "📋 Test 2: Service Creation")
+(try
+  (let [[$result (service-create TEST_NAME TEST_DESC)]]
+    (do
+      (if (= (get $result "status") "created")
+        (do
+          (println (str "✅ Service created: " (get $result "name")))
+          (println (str "✅ Port: " (get $result "port")))
+          (println (str "✅ Path: " (get $result "path"))))
+        (println (str "❌ Creation failed: " (get $result "error"))))))
+  (catch $e
+    (println (str "❌ Error: " (get $e "message")))))
+
+(println "")
+(println "📋 Test 3: Service Status")
+(try
+  (let [[$result (service-status TEST_NAME)]]
+    (do
+      (if (= (get $result "status") "exists")
+        (println (str "✅ Service found: " (get $result "name")))
+        (println (str "❌ Service not found")))))
+  (catch $e
+    (println (str "❌ Error: " (get $e "message")))))
+
+(println "")
+(println "================================")
+(println "✅ All tests completed")
+(println "================================")

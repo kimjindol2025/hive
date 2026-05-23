@@ -1,0 +1,231 @@
+;; ============================================================
+;; T1: Deploy State Definition (Event Sourcing)
+;; States: created, validating, building, packaging, uploading,
+;;         deploying, health_check, running, failed, rollback
+;; ============================================================
+
+;; ==================== STATE ENUMS ====================
+
+(define DEPLOY_STATES {
+  :created 0
+  :validating 1
+  :building 2
+  :packaging 3
+  :uploading 4
+  :deploying 5
+  :health_check 6
+  :running 7
+  :failed 8
+  :rollback 9
+})
+
+(define STATE_NAMES [
+  "created"
+  "validating"
+  "building"
+  "packaging"
+  "uploading"
+  "deploying"
+  "health_check"
+  "running"
+  "failed"
+  "rollback"
+])
+
+;; ==================== EVENT ENUMS ====================
+
+(define DEPLOY_EVENTS {
+  :started 0
+  :validated 1
+  :built 2
+  :packaged 3
+  :uploaded 4
+  :deployed 5
+  :health_ok 6
+  :success 7
+  :failed 8
+  :rollback 9
+  :rollback_success 10
+})
+
+(define EVENT_NAMES [
+  "deploy.started"
+  "deploy.validated"
+  "deploy.built"
+  "deploy.packaged"
+  "deploy.uploaded"
+  "deploy.deployed"
+  "deploy.health_ok"
+  "deploy.success"
+  "deploy.failed"
+  "deploy.rollback"
+  "deploy.rollback_success"
+])
+
+;; ==================== STATE TRANSITIONS ====================
+
+(defn valid-transition? [$from-state $to-state]
+  "Check if state transition is valid
+
+   Valid paths:
+   created → validating
+   validating → building OR failed
+   building → packaging OR failed
+   packaging → uploading
+   uploading → deploying
+   deploying → health_check OR failed
+   health_check → running OR rollback
+   rollback → running OR failed
+   running → (end)
+   failed → (end)
+
+   Returns: true/false
+  "
+  (let [[$transitions {
+    :created [:validating]
+    :validating [:building :failed]
+    :building [:packaging :failed]
+    :packaging [:uploading]
+    :uploading [:deploying]
+    :deploying [:health_check :failed]
+    :health_check [:running :rollback]
+    :rollback [:running :failed]
+    :running []
+    :failed []
+  }]]
+    (let [[$allowed (get $transitions $from-state)]]
+      (if (nil? $allowed)
+        false
+        (contains-keyword? $allowed $to-state)))))
+
+(defn contains-keyword? [$list $keyword]
+  "Check if keyword list contains keyword"
+  (let [[$found false]]
+    (do
+      (for-each [$item $list]
+        (if (= $item $keyword)
+          (set! $found true)))
+      $found)))
+
+;; ==================== DEPLOYMENT RECORD ====================
+
+(defn create-deployment [$deploy-id $service-name $port]
+  "Create new deployment record
+
+   Record structure:
+   {
+     deploy_id: number (monotonically increasing)
+     service_name: string
+     port: number
+     created_at: timestamp
+     state: keyword (:created)
+     previous_state: nil
+     error: nil
+     metadata: {}
+   }
+  "
+  {
+    :deploy_id $deploy-id
+    :service_name $service-name
+    :port $port
+    :created_at (now)
+    :state :created
+    :previous_state nil
+    :error nil
+    :metadata {}
+  })
+
+(defn transition-state [$deployment $new-state]
+  "Transition deployment to new state
+
+   Updates:
+   - previous_state ← state
+   - state ← new_state
+   - timestamp updated
+
+   Throws on invalid transition
+  "
+  (let [[$current-state (get $deployment :state)]]
+    (if (not (valid-transition? $current-state $new-state))
+      (throw (str "Invalid transition: " $current-state " → " $new-state))
+      (do
+        (assoc $deployment :previous_state $current-state)
+        (assoc $deployment :state $new-state)
+        $deployment))))
+
+(defn set-error [$deployment $error-msg]
+  "Set error on deployment (for failed/rollback states)"
+  (assoc $deployment :error $error-msg))
+
+(defn set-metadata [$deployment $key $value]
+  "Set metadata value on deployment"
+  (let [[$meta (get $deployment :metadata)]]
+    (do
+      (assoc $meta $key $value)
+      (assoc $deployment :metadata $meta)
+      $deployment)))
+
+;; ==================== STATE QUERY ====================
+
+(defn is-terminal-state? [$state]
+  "Check if state is terminal (running or failed)"
+  (or (= $state :running) (= $state :failed)))
+
+(defn is-failure-state? [$state]
+  "Check if state indicates failure"
+  (or (= $state :failed) (= $state :rollback)))
+
+(defn state-name [$state-keyword]
+  "Get human-readable name for state"
+  (let [[$index (get DEPLOY_STATES $state-keyword)]]
+    (if (nil? $index)
+      "unknown"
+      (nth STATE_NAMES $index))))
+
+;; ==================== VALIDATION ====================
+
+(defn validate-deployment [$deployment]
+  "Validate deployment record structure
+
+   Required fields:
+   - deploy_id: number
+   - service_name: string
+   - port: number
+   - state: keyword in DEPLOY_STATES
+   - created_at: timestamp
+
+   Returns: {valid error_msg}
+  "
+  (try
+    (do
+      (if (nil? (get $deployment :deploy_id))
+        (throw "Missing deploy_id"))
+      (if (nil? (get $deployment :service_name))
+        (throw "Missing service_name"))
+      (if (nil? (get $deployment :port))
+        (throw "Missing port"))
+      (if (nil? (get $deployment :state))
+        (throw "Missing state"))
+      (if (nil? (get $deployment :created_at))
+        (throw "Missing created_at"))
+
+      {:valid true})
+    (catch $e
+      {:valid false :error (get $e "message")})))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :create_deployment create-deployment
+  :transition_state transition-state
+  :set_error set-error
+  :set_metadata set-metadata
+  :is_terminal is-terminal-state?
+  :is_failure is-failure-state?
+  :state_name state-name
+  :validate validate-deployment
+  :STATES DEPLOY_STATES
+  :EVENTS DEPLOY_EVENTS
+})
+
+(println "✅ Deploy State Model loaded (T1)")

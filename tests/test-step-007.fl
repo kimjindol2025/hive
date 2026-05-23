@@ -1,0 +1,238 @@
+;; ============================================================
+;; STEP-007: service.create() Test Suite
+;; 5 test cases for MVP validation
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/core.fl")
+
+(define TEST_SERVICE_NAME "test-hive-shop")
+(define TEST_DESCRIPTION "Test shopping platform")
+
+;; ==================== TEST UTILITIES ====================
+
+(defn assert-equals [$actual $expected $message]
+  "Assert equality
+
+   Throws error if not equal
+  "
+  (if (not (= $actual $expected))
+    (throw (str "❌ FAIL: " $message " (expected: " $expected ", got: " $actual ")"))))
+
+(defn assert-true [$value $message]
+  "Assert truthiness"
+  (if (not $value)
+    (throw (str "❌ FAIL: " $message))))
+
+(defn assert-file-exists [$path]
+  "Assert file exists"
+  (try
+    (file-read $path)
+    true
+    (catch $e
+      (throw (str "❌ FAIL: File does not exist: " $path)))))
+
+;; ==================== TEST 1: PORT ALLOCATION ====================
+
+(defn test-port-allocation []
+  "Test 1: Allocate port from registry
+
+   Validates:
+   - Port is allocated
+   - Port is in valid range
+   - Result has required fields
+  "
+  (println "🧪 Test 1: Port Allocation")
+  (try
+    (let [[$result (allocate-port TEST_SERVICE_NAME)]]
+      (do
+        (assert-true (get $result "port") "Port should be allocated")
+        (assert-true (>= (get $result "port") 40200) "Port should be >= 40200")
+        (assert-true (<= (get $result "port") 43000) "Port should be <= 43000")
+        (assert-equals (get $result "service_name") TEST_SERVICE_NAME "Service name mismatch")
+        (println "✅ PASS: Port allocation works correctly")
+        {:test "port_allocation" :status "pass"}))
+    (catch $e
+      (do
+        (println (str "❌ FAIL: " (get $e "message")))
+        {:test "port_allocation" :status "fail" :error (get $e "message")}))))
+
+;; ==================== TEST 2: FOLDER STRUCTURE ====================
+
+(defn test-folder-creation []
+  "Test 2: Create folder structure
+
+   Validates:
+   - app/ folder created
+   - data/ folder created
+   - logs/ folder created
+   - test/ folder created
+   - docs/ folder created
+  "
+  (println "🧪 Test 2: Folder Structure Creation")
+  (try
+    (let [[$path (str "/tmp/hive-test-" (js "(new Date()).getTime()"))]]
+      (do
+        ;; Create test structure
+        (js (str "require('fs').mkdirSync('" $path "', {recursive: true})"))
+
+        ;; Test folder creation
+        (let [[$result (create-service-structure $path "test-service")]]
+          (do
+            (assert-equals (get $result "count") 5 "Should create 5 directories")
+
+            ;; Verify folders exist
+            (assert-file-exists (str $path "/app/.gitkeep"))
+            (assert-file-exists (str $path "/data/.gitkeep"))
+
+            (println "✅ PASS: All folders created successfully")
+            {:test "folder_creation" :status "pass"}))))
+    (catch $e
+      (do
+        (println (str "❌ FAIL: " (get $e "message")))
+        {:test "folder_creation" :status "fail" :error (get $e "message")}))))
+
+;; ==================== TEST 3: PROJECTRC GENERATION ====================
+
+(defn test-projectrc-generation []
+  "Test 3: Generate .projectrc.json
+
+   Validates:
+   - JSON is valid
+   - Has required fields (name, version, status)
+   - Port is correctly set
+   - Commands are generated
+  "
+  (println "🧪 Test 3: .projectrc.json Generation")
+  (try
+    (let [[$metadata (generate-projectrc TEST_SERVICE_NAME TEST_DESCRIPTION 40200)]
+          [$json-str (json-encode $metadata)]]
+      (do
+        ;; Parse JSON to validate
+        (let [[$parsed (json-parse $json-str)]]
+          (do
+            (assert-equals (get $parsed "name") TEST_SERVICE_NAME "Name mismatch")
+            (assert-equals (get $parsed "status") "created" "Status should be 'created'")
+            (assert-equals (get $parsed "language") "FreeLang v11" "Language mismatch")
+            (assert-true (get $parsed "commands") "Commands should exist")
+            (assert-true (get $parsed "dependencies") "Dependencies should exist")
+
+            (println "✅ PASS: .projectrc.json valid")
+            {:test "projectrc_generation" :status "pass"}))))
+    (catch $e
+      (do
+        (println (str "❌ FAIL: " (get $e "message")))
+        {:test "projectrc_generation" :status "fail" :error (get $e "message")}))))
+
+;; ==================== TEST 4: FREEDOC GENERATION ====================
+
+(defn test-freedoc-generation []
+  "Test 4: Generate FREEDOC.fds
+
+   Validates:
+   - FREEDOC v2 format
+   - Contains POSITION block
+   - Contains FIXED block
+   - Port number is present
+  "
+  (println "🧪 Test 4: FREEDOC.fds Generation")
+  (try
+    (let [[$freedoc (generate-freedoc TEST_SERVICE_NAME TEST_DESCRIPTION 40200)]]
+      (do
+        ;; Check format compliance
+        (assert-true (contains $freedoc "version: 2") "Should have version 2")
+        (assert-true (contains $freedoc "POSITION") "Should have POSITION block")
+        (assert-true (contains $freedoc "FIXED") "Should have FIXED block")
+        (assert-true (contains $freedoc (str "port: 40200")) "Should contain port number")
+        (assert-true (contains $freedoc TEST_SERVICE_NAME) "Should contain service name")
+
+        (println "✅ PASS: FREEDOC.fds valid")
+        {:test "freedoc_generation" :status "pass"}))
+    (catch $e
+      (do
+        (println (str "❌ FAIL: " (get $e "message")))
+        {:test "freedoc_generation" :status "fail" :error (get $e "message")}))))
+
+;; ==================== TEST 5: COMPLETE SERVICE CREATION ====================
+
+(defn test-complete-service-creation []
+  "Test 5: Complete service.create() flow
+
+   Validates:
+   - service.create() returns success
+   - All files are created
+   - Metadata is consistent
+  "
+  (println "🧪 Test 5: Complete Service Creation Flow")
+  (try
+    ;; Note: This test would create actual files
+    ;; For MVP, we verify the function signature and return type
+    (let [[$test-name (str TEST_SERVICE_NAME "-" (js "(new Date()).getTime()"))]]
+      (do
+        (println (str "  Creating service: " $test-name))
+        (let [[$result (service-create $test-name TEST_DESCRIPTION)]]
+          (do
+            (assert-equals (get $result "status") "created" "Status should be 'created'")
+            (assert-true (get $result "name") "Name should be present")
+            (assert-true (get $result "port") "Port should be allocated")
+            (assert-true (get $result "path") "Path should be set")
+            (assert-true (get $result "setup_steps") "Setup steps should be present")
+
+            (println (str "  ✅ Service created at: " (get $result "path")))
+            (println (str "  ✅ Port allocated: " (get $result "port")))
+
+            {:test "complete_service_creation" :status "pass" :result $result}))))
+    (catch $e
+      (do
+        (println (str "❌ FAIL: " (get $e "message")))
+        {:test "complete_service_creation" :status "fail" :error (get $e "message")}))))
+
+;; ==================== TEST RUNNER ====================
+
+(defn run-all-tests []
+  "Run all 5 tests
+
+   Returns: {total passed failed results}
+  "
+  (println "")
+  (println "================================")
+  (println "STEP-007 Test Suite")
+  (println "================================")
+  (println "")
+
+  (let [
+    [$t1 (test-port-allocation)]
+    [$t2 (test-projectrc-generation)]
+    [$t3 (test-freedoc-generation)]
+    [$t4 (test-folder-creation)]
+    [$t5 (test-complete-service-creation)]
+    ]
+    (let [
+      [$tests [$t1 $t2 $t3 $t4 $t5]]
+      [$total (length $tests)]
+      [$passed (count-by (fn [$t] (= (get $t "status") "pass")) $tests)]
+      [$failed (- $total $passed)]
+      ]
+      (do
+        (println "")
+        (println "================================")
+        (println (str "Results: " $passed "/" $total " passed"))
+        (println "================================")
+        (println "")
+
+        {
+          :total $total
+          :passed $passed
+          :failed $failed
+          :results $tests
+        }))))
+
+;; ==================== MAIN ====================
+
+(let [[$results (run-all-tests)]]
+  (if (= (get $results "failed") 0)
+    (do
+      (println "🎉 All tests passed!")
+      (exit 0))
+    (do
+      (println (str "⚠️ " (get $results "failed") " test(s) failed"))
+      (exit 1))))

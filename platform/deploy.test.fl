@@ -19,7 +19,10 @@
   "Setup: Create temp directory and sample files"
   (do
     (if (file-exists? TEST_SERVICES_DIR)
-      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
+      (try
+        (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
+        (catch [$e]
+          (print "⚠️  Setup: cleanup failed: " (str $e)))))
     (file-mkdir TEST_SERVICES_DIR)
     ;; Create sample service directories
     (file-mkdir (str TEST_SERVICES_DIR "/test-app"))
@@ -31,9 +34,13 @@
 (defn teardown []
   "Teardown: Clean up temp directory"
   (try
-    (if (file-exists? TEST_SERVICES_DIR)
-      (try (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR)) (catch [$e] nil)))
-    nil
+    (do
+      (if (file-exists? TEST_SERVICES_DIR)
+        (try
+          (shell-exec-stdout (str "rm -rf " TEST_SERVICES_DIR))
+          (catch [$e]
+            (print "⚠️  Teardown: cleanup failed: " (str $e)))))
+      nil)
     (catch [$e]
       (print "⚠️  Teardown warning:" (str $e)))))
 

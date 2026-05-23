@@ -1,0 +1,202 @@
+;; ============================================================
+;; T3: Deploy Projection (Event Sourcing Read Model)
+;; Compute current state from event log (read-only)
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-state.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-event.fl")
+
+;; ==================== PROJECTION RULES ====================
+
+(defn project-state-from-events [$events]
+  "Project current state from event sequence
+
+   State transition based on last event:
+   deploy.started → :created
+   deploy.validated → :validating
+   deploy.built → :building
+   deploy.packaged → :packaging
+   deploy.uploaded → :uploading
+   deploy.deployed → :deploying
+   deploy.health_ok → :health_check
+   deploy.success → :running
+   deploy.failed → :failed
+   deploy.rollback → :rollback
+   deploy.rollback_success → :running
+
+   Returns: {state last_event_at}
+  "
+  (if (= (length $events) 0)
+    {:state :created :last_event_at nil}
+    (let [[$last-event (nth $events (- (length $events) 1))]
+          [$event-type (get $last-event :event_type)]]
+      (let [[$state (case $event-type
+                      :started :created
+                      :validated :validating
+                      :built :building
+                      :packaged :packaging
+                      :uploaded :uploading
+                      :deployed :deploying
+                      :health_ok :health_check
+                      :success :running
+                      :failed :failed
+                      :rollback :rollback
+                      :rollback_success :running
+                      :unknown)]]
+        {
+          :state $state
+          :last_event_at (get $last-event :timestamp)
+          :last_event_type $event-type
+        }))))
+
+(defn project-deployment-state [$deploy-id]
+  "Project complete deployment state from events
+
+   Compute:
+   - current state
+   - last event timestamp
+   - error status (if any)
+   - metadata accumulated
+
+   Returns: {deploy_id state metadata error}
+  "
+  (let [[$events (get-deployment-events $deploy-id)]
+        [$state-info (project-state-from-events $events)]]
+    (let [[$error-events (events-by-type $deploy-id :failed)]
+          [$error (if (> (length $error-events) 0)
+                    (get (nth $error-events 0) :metadata)
+                    nil)]]
+      {
+        :deploy_id $deploy-id
+        :state (get $state-info :state)
+        :state_name (state-name (get $state-info :state))
+        :last_event_at (get $state-info :last_event_at)
+        :error $error
+        :event_count (length $events)
+      })))
+
+;; ==================== SERVICE PROJECTION ====================
+
+(defn project-service-state [$service-name]
+  "Project service state from all its deployments
+
+   Returns: {
+     service_name
+     total_deployments
+     current_deployment {deploy_id state}
+     running_deployment {deploy_id state}
+     failed_deployments [...]
+   }
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]]
+    (let [[$all-states (map project-deployment-state $deploy-ids)]
+          [$running (filter (fn [$d] (= (get $d :state) :running)) $all-states)]
+          [$failed (filter (fn [$d] (= (get $d :state) :failed)) $all-states)]]
+      {
+        :service_name $service-name
+        :total_deployments (length $deploy-ids)
+        :current_deployment (if (> (length $all-states) 0)
+                              (nth $all-states (- (length $all-states) 1))
+                              nil)
+        :running_deployment (if (> (length $running) 0)
+                              (nth $running 0)
+                              nil)
+        :failed_deployments $failed
+      })))
+
+(defn extract-deploy-ids [$events]
+  "Extract unique deploy IDs from event list"
+  (let [[$ids (map (fn [$e] (get $e :deploy_id)) $events)]
+        [$unique {}]]
+    (do
+      (for-each [$id $ids]
+        (assoc $unique $id true))
+      (keys $unique))))
+
+;; ==================== DEPLOYMENT VIEW ====================
+
+(defn get-deployment-view [$deploy-id]
+  "Get complete deployment view for UI/API
+
+   Returns: {
+     deploy_id
+     state
+     state_name
+     service_name
+     port
+     created_at
+     current_at
+     duration_ms
+     event_log [...]
+     is_terminal
+     is_failed
+   }
+  "
+  (let [[$events (get-deployment-events $deploy-id)]
+        [$proj (project-deployment-state $deploy-id)]]
+    (if (> (length $events) 0)
+      (let [[$first-event (nth $events 0)]
+            [$last-event (nth $events (- (length $events) 1))]
+            [$created-at (get $first-event :timestamp)]
+            [$current-at (get $last-event :timestamp)]
+            [$state (get $proj :state)]]
+        {
+          :deploy_id $deploy-id
+          :service_name (get $first-event :service_name)
+          :state (get $proj :state)
+          :state_name (get $proj :state_name)
+          :created_at $created-at
+          :current_at $current-at
+          :event_count (length $events)
+          :events $events
+          :is_terminal (is-terminal-state? $state)
+          :is_failed (is-failure-state? $state)
+          :error (get $proj :error)
+        })
+      nil)))
+
+;; ==================== CONSISTENCY CHECK ====================
+
+(defn verify-projection-consistency [$deploy-id]
+  "Verify that projection is consistent with events
+
+   Checks:
+   - all events have same deploy_id
+   - events are ordered by timestamp
+   - state transitions are valid
+
+   Returns: {consistent errors}
+  "
+  (let [[$events (get-deployment-events $deploy-id)]
+        [$errors []]]
+    (do
+      ;; Check deploy_id consistency
+      (for-each [$event $events]
+        (if (not (= (get $event :deploy_id) $deploy-id))
+          (append $errors (str "Event has wrong deploy_id: " (get $event :event_id)))))
+
+      ;; Check timestamp ordering
+      (let [[$prev-time nil]]
+        (for-each [$event $events]
+          (let [[$curr-time (get $event :timestamp)]]
+            (if (and (not (nil? $prev-time)) (> $prev-time $curr-time))
+              (append $errors (str "Events out of order at " (get $event :event_id))))
+            (set! $prev-time $curr-time))))
+
+      {
+        :consistent (= (length $errors) 0)
+        :errors $errors
+        :event_count (length $events)
+      })))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :project_deployment_state project-deployment-state
+  :project_service_state project-service-state
+  :get_deployment_view get-deployment-view
+  :verify_projection verify-projection-consistency
+})
+
+(println "✅ Deploy Projection loaded (T3)")

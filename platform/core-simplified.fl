@@ -1,0 +1,96 @@
+;; ============================================================
+;; Hive Platform - Core Service API (Simplified)
+;; Version: 1.0.0-alpha
+;; ============================================================
+
+(define PLATFORM_VERSION "1.0.0-alpha")
+(define PROJECT_BASE "/home/kimjin/kim/Desktop/kim/01_Active_Projects")
+(define PORT_START 40200)
+
+;; ==================== PORT MANAGEMENT ====================
+
+(defn allocate-port [$service-name]
+  "Allocate next available port"
+  ;; MVP: Simple counter-based allocation
+  ;; In production, would query port registry
+  (let [[$timestamp (js "Date.now()")]
+        [$random (js "(Math.random() * 100) | 0")]
+        [$port (+ PORT_START $random)]]
+    {:port $port :allocated_at "now" :service_name $service-name}))
+
+;; ==================== SERVICE CREATION ====================
+
+(defn service-create [$name $description]
+  "Create a new service
+
+   Steps:
+   1. Allocate port
+   2. Create directory structure
+   3. Generate metadata
+
+   Returns: {status name port path}
+  "
+  (try
+    (let [[$port-info (allocate-port $name)]
+          [$port (get $port-info "port")]
+          [$path (str PROJECT_BASE "/" $name)]]
+      (do
+        ;; Create directory
+        (println (str "📁 Creating " $path))
+        (mkdir-p $path)
+        (mkdir-p (str $path "/app"))
+        (mkdir-p (str $path "/data"))
+        (mkdir-p (str $path "/logs"))
+
+        ;; Create basic server file
+        (file-write (str $path "/app/server.fl")
+          (str ";; " $name " - Auto-generated\n"
+               "(server-start " $port ")\n"
+               "(println \"[" $name "] listening on port " $port "\")\n"))
+
+        ;; Create FREEDOC
+        (file-write (str $path "/FREEDOC.fds")
+          (str "version: 2\n"
+               "POSITION {\n"
+               "  status: created\n"
+               "  current: \"Service initialized\"\n"
+               "}\n"
+               "FIXED {\n"
+               "  name: \"" $name "\"\n"
+               "  port: " $port "\n"
+               "}\n"))
+
+        ;; Return success
+        {
+          :status "created"
+          :name $name
+          :port $port
+          :path $path
+        }))
+    (catch $e
+      {
+        :status "error"
+        :error (get $e "message")
+      })))
+
+;; ==================== SERVICE STATUS ====================
+
+(defn service-status [$name]
+  "Get service status"
+  (try
+    (let [[$path (str PROJECT_BASE "/" $name)]
+          [$freedoc (file-read (str $path "/FREEDOC.fds"))]]
+      {
+        :name $name
+        :status "exists"
+        :path $path
+      })
+    (catch $e
+      {
+        :status "not_found"
+        :name $name
+      })))
+
+;; ==================== MAIN ====================
+
+(println "✅ Hive Platform Core v1.0.0 loaded")

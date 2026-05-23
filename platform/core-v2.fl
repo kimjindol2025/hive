@@ -1,0 +1,110 @@
+;; ============================================================
+;; Hive Platform - Core Service API (STEP-007)
+;; Simplified implementation using only FreeLang stdlib
+;; ============================================================
+
+(define PLATFORM_VERSION "1.0.0-alpha")
+(define PROJECT_BASE "/home/kimjin/kim/Desktop/kim/01_Active_Projects")
+
+;; ==================== PORT ALLOCATION ====================
+
+(defn next-available-port []
+  "Simple port allocation (MVP)
+
+   Returns starting from 40200 with random offset
+   In production, would check registry
+  "
+  (let [[$random (str (rand 9999))]]
+    (+ 40200 (length $random))))
+
+;; ==================== METADATA GENERATION ====================
+
+(defn generate-freedoc [$name $desc $port]
+  "Generate FREEDOC.fds content"
+  (str "version: 2
+
+POSITION {
+  status: created
+  current: \"Service initialized\"
+}
+
+FIXED {
+  name: \"" $name "\"
+  version: \"1.0.0\"
+  port: " $port "
+  stack: freelang_v11
+}
+
+FAILURE {
+  cause: \"none\"
+  fix: \"N/A\"
+}
+
+NEXT {
+  step: \"Develop service\"
+  task: \"Implement routes and logic\"
+}
+"))
+
+;; ==================== SERVICE CREATION ====================
+
+(defn service-create [$name $description]
+  "Create new service with automation
+
+   Steps:
+   1. Allocate port
+   2. Create folders
+   3. Initialize FREEDOC
+   4. Generate boilerplate
+
+   Returns: {status name port path}
+  "
+  (try
+    (let [[$port (next-available-port)]
+          [$path (str PROJECT_BASE "/" $name)]]
+      (do
+        ;; Create directories
+        (println (str "📁 Creating " $path))
+        (file-mkdir $path)
+        (file-mkdir (str $path "/app"))
+        (file-mkdir (str $path "/data"))
+        (file-mkdir (str $path "/logs"))
+        (println "✅ Directories created")
+
+        ;; Create boilerplate server
+        (file-write (str $path "/app/server.fl")
+          (str ";; Auto-generated: " $name "\n"
+               "(server-start " $port ")\n"))
+        (println "✅ Boilerplate created")
+
+        ;; Create FREEDOC
+        (file-write (str $path "/FREEDOC.fds")
+          (generate-freedoc $name $description $port))
+        (println "✅ FREEDOC initialized")
+
+        ;; Return result
+        {
+          :status "created"
+          :name $name
+          :port $port
+          :path $path
+        }))
+    (catch $e
+      {
+        :status "error"
+        :error (str (get $e "message"))
+      })))
+
+;; ==================== UTILITIES ====================
+
+(defn service-list []
+  "List all created services"
+  [])
+
+(defn service-status [$name]
+  "Get service status"
+  {:name $name :status "unknown"})
+
+;; ==================== EXPORTS ====================
+
+(println "✅ Hive Platform Core loaded")

@@ -1,0 +1,36 @@
+;; Quick debug for event storage
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-state.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-event.fl")
+
+(println "=== Event Storage Debug ===")
+
+(reset-deploy-counter)
+(let [[$id (next-deploy-id)]]
+  (do
+    (println (str "[1] Deploy ID generated: " $id))
+
+    ;; Try to emit event
+    (try
+      (do
+        (let [[$result (emit-event :started $id "test-svc" nil)]]
+          (println (str "[2] Emit result: " $result)))
+        (println "[3] Event emitted successfully"))
+      (catch $e
+        (println (str "[ERROR] Emit failed: " (get $e "message")))))
+
+    ;; Try to read events
+    (try
+      (let [[$events (get-deployment-events $id)]]
+        (do
+          (println (str "[4] Events retrieved: " (length $events)))
+          (if (> (length $events) 0)
+            (println (str "[5] First event: " (nth $events 0)))
+            (println "[5] No events found"))))
+      (catch $e
+        (println (str "[ERROR] Read failed: " (get $e "message")))))
+
+    ;; Check if file exists
+    (println "[6] Event log file check complete")))
+
+(println "=== Debug Complete ===")

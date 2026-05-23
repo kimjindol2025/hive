@@ -28,9 +28,9 @@
 (defn teardown []
   "Teardown: Clean up temp directory"
   (try
-    (if (fs:exists? TEST_SERVICES_DIR)
-      (fs:rm-rf TEST_SERVICES_DIR))
-    nil
+    (do
+      (if (fs:exists? TEST_SERVICES_DIR)
+        (fs:rm-rf TEST_SERVICES_DIR)))
     (catch [$e]
       (print "⚠️  Teardown warning:" (str $e)))))
 
@@ -244,13 +244,15 @@
               }
             }]
         (pm2-registry-write $registry)
-        ;; Try to get logs
-        (pm2-logs "blog"))
+        ;; Try to get logs (will fail without PM2)
+        (pm2-logs "blog")
+        ;; If we reach here, logs succeeded (unexpected without PM2)
+        (throw {:error "TEST_FAILED" :message "Should have failed without PM2"}))
       )
     (catch [$e]
-      ;; In test environment without real PM2, pm2 logs will fail
-      ;; But we're testing error structure
-      nil))))
+      ;; Verify error structure
+      (assert (= (get $e "error") "PM2_LOGS_FAILED") "should be PM2_LOGS_FAILED error")
+      (assert (not (nil? (get $e "message"))) "error should have message")))))
 
 ;; Test 15: Validate service name
 (test "validate-service-name: various cases" (fn []

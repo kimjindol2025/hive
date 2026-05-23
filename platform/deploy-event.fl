@@ -1,0 +1,157 @@
+;; ============================================================
+;; T2: Deploy Event Model (Event Sourcing)
+;; In-memory event log for MVP validation
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-state.fl")
+
+;; ==================== EVENT STORE ====================
+
+(define EVENT_LOG [])
+(define DEPLOY_ID_COUNTER 0)
+(define NEXT_EVENT_ID 0)
+
+;; ==================== EVENT RECORD ====================
+
+(defn create-event [$event-type $deploy-id $service-name $metadata]
+  "Create deployment event record
+
+   Record structure:
+   {
+     event_id: number (unique, auto-increment)
+     event_type: keyword (:started, :validated, :built, etc)
+     deploy_id: number (references deployment)
+     service_name: string
+     timestamp: iso-8601 timestamp
+     metadata: {} (event-specific data)
+   }
+
+   Invariant I4: All events logged for audit trail
+  "
+  (let [[$timestamp (now)]
+        [$event-id (+ NEXT_EVENT_ID 1)]]
+    (do
+      (set! NEXT_EVENT_ID $event-id)
+      {
+        :event_id $event-id
+        :event_type $event-type
+        :deploy_id $deploy-id
+        :service_name $service-name
+        :timestamp $timestamp
+        :metadata (or $metadata {})
+      })))
+
+;; ==================== EVENT LOG ====================
+
+(defn append-event [$event]
+  "Append event to log (append-only)
+
+   Invariant I4: Events preserved in order
+   Invariant I5: Failed deployments marked immutable
+
+   Returns: {appended event_id}
+  "
+  (try
+    (do
+      (set! EVENT_LOG (append EVENT_LOG $event))
+      {:appended true :event_id (get $event :event_id)})
+    (catch $e
+      (throw (str "Failed to append event: " (get $e "message"))))))
+
+(defn read-events [$service-name &optional [$deploy-id nil]]
+  "Read events from log
+
+   Returns events for:
+   - All deployments of service (if deploy_id is nil)
+   - Specific deployment (if deploy_id provided)
+
+   Returns: [events]
+  "
+  (let [[$result []]]
+    (do
+      (for-each [$event EVENT_LOG]
+        (if (= (get $event :service_name) $service-name)
+          (if (or (nil? $deploy-id) (= (get $event :deploy_id) $deploy-id))
+            (set! $result (append $result $event)))))
+      $result)))
+
+(defn get-deployment-events [$deploy-id]
+  "Get all events for specific deployment"
+  (let [[$result []]]
+    (do
+      (for-each [$event EVENT_LOG]
+        (if (= (get $event :deploy_id) $deploy-id)
+          (set! $result (append $result $event))))
+      $result)))
+
+;; ==================== EVENT EMISSION ====================
+
+(defn emit-event [$event-type $deploy-id $service-name &optional [$metadata nil]]
+  "Emit event (create + append to log)
+
+   Returns: event_id if successful, throws on error
+  "
+  (let [[$event (create-event $event-type $deploy-id $service-name $metadata)]
+        [$result (append-event $event)]]
+    (if (get $result :appended)
+      (get $result :event_id)
+      (throw "Failed to emit event"))))
+
+;; ==================== DEPLOY ID MANAGEMENT ====================
+
+(defn next-deploy-id []
+  "Get next deploy ID (monotonic)
+
+   Invariant I1: deploy_id is monotonically increasing
+  "
+  (let [[$id (+ DEPLOY_ID_COUNTER 1)]]
+    (do
+      (set! DEPLOY_ID_COUNTER $id)
+      $id)))
+
+(defn reset-deploy-counter []
+  "Reset deploy counter (for testing only)"
+  (do
+    (set! DEPLOY_ID_COUNTER 0)
+    (set! NEXT_EVENT_ID 0)
+    (set! EVENT_LOG [])))
+
+;; ==================== EVENT QUERIES ====================
+
+(defn last-event-for-deployment [$deploy-id]
+  "Get last event for deployment (most recent state)"
+  (let [[$events (get-deployment-events $deploy-id)]]
+    (if (> (length $events) 0)
+      (nth $events (- (length $events) 1))
+      nil)))
+
+(defn event-sequence [$deploy-id]
+  "Get ordered sequence of events for deployment"
+  (get-deployment-events $deploy-id))
+
+(defn events-by-type [$deploy-id $event-type]
+  "Get all events of specific type for deployment"
+  (let [[$events (get-deployment-events $deploy-id)]
+        [$filtered []]]
+    (do
+      (for-each [$event $events]
+        (if (= (get $event :event_type) $event-type)
+          (set! $filtered (append $filtered $event))))
+      $filtered)))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :create_event create-event
+  :append_event append-event
+  :emit_event emit-event
+  :read_events read-events
+  :get_deployment_events get-deployment-events
+  :last_event last-event-for-deployment
+  :event_sequence event-sequence
+  :events_by_type events-by-type
+  :next_deploy_id next-deploy-id
+  :reset_counter reset-deploy-counter
+})
+
+(println "✅ Deploy Event Model loaded (T2)")

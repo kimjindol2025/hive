@@ -1,0 +1,217 @@
+;; ============================================================
+;; T4: Deploy Invariants (ACID Properties)
+;; I1-I5: Verify deployment lifecycle correctness
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-event.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-projection.fl")
+
+;; ==================== I1: MONOTONIC DEPLOY ID ====================
+
+(defn verify-i1-monotonic-deploy-id [$service-name]
+  "I1: deploy_id is monotonically increasing
+
+   Checks:
+   - All deploy_ids are unique
+   - Each new deployment has higher ID than previous
+
+   Returns: {valid violations}
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]
+        [$sorted-ids (sort $deploy-ids)]]
+    (let [[$violations []]
+          [$duplicates 0]]
+      (do
+        ;; Check uniqueness
+        (if (not (= (length $deploy-ids) (length $sorted-ids)))
+          (append $violations "Duplicate deploy_ids found"))
+
+        ;; Check ordering
+        (let [[$prev nil]]
+          (for-each [$id $sorted-ids]
+            (if (and (not (nil? $prev)) (>= $prev $id))
+              (append $violations (str "Non-monotonic sequence: " $prev " >= " $id)))
+            (set! $prev $id)))
+
+        {
+          :invariant "I1"
+          :valid (= (length $violations) 0)
+          :violations $violations
+          :deploy_count (length $sorted-ids)
+        }))))
+
+;; ==================== I2: NO CONCURRENT DEPLOY ====================
+
+(defn verify-i2-no-concurrent-deploy [$service-name]
+  "I2: No concurrent deployments of same service
+
+   Checks:
+   - At any time, at most 1 deployment in non-terminal state
+   - Terminal states: :running, :failed
+
+   Returns: {valid violations}
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]
+        [$violations []]]
+    (do
+      (for-each [$deploy-id $deploy-ids]
+        (let [[$proj (project-deployment-state $deploy-id)]
+              [$state (get $proj :state)]]
+          (if (not (is-terminal-state? $state))
+            (append $violations (str "Non-terminal deployment in progress: " $deploy-id)))))
+
+      {
+        :invariant "I2"
+        :valid (or (= (length $violations) 0) (<= (length $violations) 1))
+        :violations $violations
+        :non_terminal_count (length $violations)
+      })))
+
+;; ==================== I3: SINGLE RUNNING VERSION ====================
+
+(defn verify-i3-single-running-version [$service-name]
+  "I3: Only 1 running version at a time
+
+   Checks:
+   - At most 1 deployment in :running state
+   - If multiple found, last one wins
+
+   Returns: {valid running_deployment}
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]
+        [$running-deploys []]]
+    (do
+      (for-each [$deploy-id $deploy-ids]
+        (let [[$proj (project-deployment-state $deploy-id)]
+              [$state (get $proj :state)]]
+          (if (= $state :running)
+            (append $running-deploys $deploy-id))))
+
+      {
+        :invariant "I3"
+        :valid (<= (length $running-deploys) 1)
+        :running_deployments $running-deploys
+        :violations (if (> (length $running-deploys) 1)
+                      (str "Multiple running deployments: " (length $running-deploys))
+                      nil)
+      })))
+
+;; ==================== I4: AUDIT TRAIL PRESERVED ====================
+
+(defn verify-i4-audit-trail-preserved [$deploy-id]
+  "I4: All events logged for audit trail
+
+   Checks:
+   - Event log is not empty
+   - All events have timestamps
+   - Events are in log order
+
+   Returns: {valid event_count}
+  "
+  (let [[$events (get-deployment-events $deploy-id)]
+        [$violations []]]
+    (do
+      ;; Check not empty
+      (if (= (length $events) 0)
+        (append $violations "No events found for deployment"))
+
+      ;; Check timestamps
+      (for-each [$event $events]
+        (if (nil? (get $event :timestamp))
+          (append $violations (str "Event missing timestamp: " (get $event :event_id)))))
+
+      ;; Check consistency
+      (let [[$cons-check (verify-projection-consistency $deploy-id)]]
+        (if (not (get $cons-check :consistent))
+          (append $violations (str "Inconsistent event log: " (get $cons-check :errors)))))
+
+      {
+        :invariant "I4"
+        :valid (= (length $violations) 0)
+        :violations $violations
+        :event_count (length $events)
+      })))
+
+;; ==================== I5: FAILED DEPLOYMENT IMMUTABLE ====================
+
+(defn verify-i5-failed-deployment-immutable [$service-name]
+  "I5: Failed deployments cannot be modified
+
+   Checks:
+   - :failed or :rollback states are terminal
+   - No events after terminal state
+
+   Returns: {valid violations}
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]
+        [$violations []]]
+    (do
+      (for-each [$deploy-id $deploy-ids]
+        (let [[$deploy-events (get-deployment-events $deploy-id)]
+              [$proj (project-deployment-state $deploy-id)]
+              [$state (get $proj :state)]]
+          (if (= $state :failed)
+            ;; Check no events after failed
+            (let [[$failed-idx nil]]
+              (do
+                ;; Find failed event
+                (for-each [$i (range 0 (length $deploy-events))]
+                  (let [[$event (nth $deploy-events $i)]
+                        [$etype (get $event :event_type)]]
+                    (if (= $etype :failed)
+                      (set! $failed-idx $i))))
+
+                ;; Check no events after failed
+                (if (and (not (nil? $failed-idx)) (< $failed-idx (- (length $deploy-events) 1)))
+                  (append $violations (str "Events after failed state: deploy_id=" $deploy-id))))))))
+
+      {
+        :invariant "I5"
+        :valid (= (length $violations) 0)
+        :violations $violations
+      })))
+
+;; ==================== ALL INVARIANTS CHECK ====================
+
+(defn verify-all-invariants [$service-name]
+  "Run all invariant checks (I1-I5)
+
+   Returns: {
+     all_valid
+     i1 {valid violations}
+     i2 {valid violations}
+     i3 {valid violations}
+     i4 {valid violations}
+     i5 {valid violations}
+   }
+  "
+  (let [[$i1 (verify-i1-monotonic-deploy-id $service-name)]
+        [$i2 (verify-i2-no-concurrent-deploy $service-name)]
+        [$i3 (verify-i3-single-running-version $service-name)]
+        [$i5 (verify-i5-failed-deployment-immutable $service-name)]]
+    {
+      :all_valid (and (get $i1 :valid) (get $i2 :valid)
+                      (get $i3 :valid) (get $i5 :valid))
+      :i1 $i1
+      :i2 $i2
+      :i3 $i3
+      :i5 $i5
+      :timestamp (now)
+    }))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :verify_i1 verify-i1-monotonic-deploy-id
+  :verify_i2 verify-i2-no-concurrent-deploy
+  :verify_i3 verify-i3-single-running-version
+  :verify_i4 verify-i4-audit-trail-preserved
+  :verify_i5 verify-i5-failed-deployment-immutable
+  :verify_all verify-all-invariants
+})
+
+(println "✅ Deploy Invariants loaded (T4)")

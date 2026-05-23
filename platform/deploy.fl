@@ -1,10 +1,12 @@
 ;; ============================================================
-;; STEP-010: Deploy Engine (배포 자동화)
-;; Orchestration: service.create → port.allocate → pm2.start
+;; STEP-008: Deploy State Machine (8-stage pipeline)
+;; Status: created → validating → building → packaging →
+;;         uploading → deploying → health_check → running
+;; Failure paths: validation/build/health → failed/rollback
 ;; ============================================================
 
-(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
-(define DEPLOY_LOG_FILE (str SERVICES_DIR "/.deploy.log"))
+(define DEPLOY_EVENTS_LOG "/tmp/hive-service-events.log")
+(define DEPLOY_ID_COUNTER 0)
 
 ;; ==================== CONFIG OPERATIONS ====================
 

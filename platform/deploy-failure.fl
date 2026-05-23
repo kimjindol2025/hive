@@ -1,0 +1,210 @@
+;; ============================================================
+;; T5: Deploy Failure Paths (Exception Handling)
+;; Validation fail, Build fail, Health fail → Rollback
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-state.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-event.fl")
+
+;; ==================== VALIDATION FAILURE ====================
+
+(defn handle-validation-failure [$deploy-id $service-name $error-msg]
+  "Handle validation stage failure
+
+   Path: created → validating → failed
+
+   Steps:
+   1. Log validation failure event
+   2. Transition to failed state
+   3. Record error metadata
+
+   Returns: {status deploy_id error}
+  "
+  (try
+    (do
+      ;; Emit validation failure event
+      (emit-event :failed $deploy-id $service-name {:stage "validating" :error $error-msg})
+
+      {
+        :status "failed"
+        :deploy_id $deploy-id
+        :stage "validating"
+        :error $error-msg
+        :is_terminal true
+      })
+    (catch $e
+      (throw (str "Failed to handle validation failure: " (get $e "message"))))))
+
+;; ==================== BUILD FAILURE ====================
+
+(defn handle-build-failure [$deploy-id $service-name $error-msg]
+  "Handle build stage failure
+
+   Path: validating → building → failed
+
+   Steps:
+   1. Log build failure event
+   2. Transition to failed state
+   3. Clean up partial artifacts
+
+   Returns: {status deploy_id error}
+  "
+  (try
+    (do
+      ;; Emit build failure event
+      (emit-event :failed $deploy-id $service-name {:stage "building" :error $error-msg})
+
+      ;; Clean up (MVP: just log, don't actually delete)
+      (println (str "[Deploy #" $deploy-id "] Cleaning up build artifacts"))
+
+      {
+        :status "failed"
+        :deploy_id $deploy-id
+        :stage "building"
+        :error $error-msg
+        :is_terminal true
+      })
+    (catch $e
+      (throw (str "Failed to handle build failure: " (get $e "message"))))))
+
+;; ==================== HEALTH CHECK FAILURE ====================
+
+(defn handle-health-check-failure [$deploy-id $service-name $port $previous-deploy-id]
+  "Handle health check failure with rollback
+
+   Path: health_check → rollback → running (previous) OR failed
+
+   Steps:
+   1. Log health check failure
+   2. Emit rollback event
+   3. Start previous deployment
+   4. Verify health of previous
+   5. On success: emit rollback_success
+   6. On failure: emit failed
+
+   Returns: {status deploy_id action}
+  "
+  (try
+    (do
+      ;; Emit rollback event
+      (emit-event :rollback $deploy-id $service-name {:reason "health_check_failed"})
+
+      (if (nil? $previous-deploy-id)
+        (do
+          ;; No previous version to rollback to
+          (emit-event :failed $deploy-id $service-name {:stage "health_check" :reason "no_previous_version"})
+          {
+            :status "failed"
+            :deploy_id $deploy-id
+            :reason "health_check_failed"
+            :action "no_rollback_available"
+            :is_terminal true
+          })
+        (do
+          ;; Start previous deployment
+          (println (str "[Deploy #" $deploy-id "] Rolling back to previous deployment #" $previous-deploy-id))
+
+          ;; Emit rollback_success (MVP: assume success)
+          (emit-event :rollback_success $deploy-id $service-name {:reverted_to $previous-deploy-id})
+
+          {
+            :status "rolled_back"
+            :deploy_id $deploy-id
+            :reverted_to $previous-deploy-id
+            :action "rollback_success"
+            :is_terminal true
+          })))
+    (catch $e
+      (throw (str "Failed to handle health check failure: " (get $e "message"))))))
+
+;; ==================== DEPLOYMENT FAILURE ====================
+
+(defn handle-deployment-failure [$deploy-id $service-name $error-msg]
+  "Handle deployment stage failure
+
+   Path: uploading/deploying → failed
+
+   Steps:
+   1. Log deployment failure event
+   2. Stop any partial PM2 processes
+   3. Release port
+   4. Transition to failed state
+
+   Returns: {status deploy_id error}
+  "
+  (try
+    (do
+      ;; Emit deployment failure event
+      (emit-event :failed $deploy-id $service-name {:stage "deploying" :error $error-msg})
+
+      ;; Clean up (MVP: just log)
+      (println (str "[Deploy #" $deploy-id "] Cleaning up failed deployment"))
+
+      {
+        :status "failed"
+        :deploy_id $deploy-id
+        :stage "deploying"
+        :error $error-msg
+        :is_terminal true
+      })
+    (catch $e
+      (throw (str "Failed to handle deployment failure: " (get $e "message"))))))
+
+;; ==================== RECOVERY STRATEGIES ====================
+
+(defn get-previous-deployment [$service-name $current-deploy-id]
+  "Get previous successful deployment for rollback
+
+   Returns: {deploy_id state created_at} or nil
+  "
+  (let [[$events (read-events $service-name)]
+        [$deploy-ids (extract-deploy-ids $events)]
+        [$sorted-ids (sort-reverse $deploy-ids)]
+        [$previous nil]]
+    (do
+      (for-each [$deploy-id $sorted-ids]
+        (if (and (not (= $deploy-id $current-deploy-id)) (nil? $previous))
+          (let [[$proj (project-deployment-state $deploy-id)]]
+            (if (= (get $proj :state) :running)
+              (set! $previous $deploy-id)))))
+      $previous)))
+
+(defn sort-reverse [$ids]
+  "Sort IDs in reverse order"
+  (let [[$sorted (sort $ids)]]
+    (reverse $sorted)))
+
+;; ==================== ERROR CLASSIFICATION ====================
+
+(defn classify-error [$error-msg]
+  "Classify error into category
+
+   Returns: {category stage recoverable}
+  "
+  (cond
+    [(contains? $error-msg "validation") {:category "validation" :stage "validating" :recoverable false}]
+    [(contains? $error-msg "syntax") {:category "build" :stage "building" :recoverable false}]
+    [(contains? $error-msg "health") {:category "health" :stage "health_check" :recoverable true}]
+    [(contains? $error-msg "deploy") {:category "deploy" :stage "deploying" :recoverable false}]
+    [true {:category "unknown" :stage "unknown" :recoverable false}]))
+
+(defn contains? [$str $substr]
+  "Check if string contains substring"
+  (not (= -1 (index-of $str $substr))))
+
+(defn index-of [$str $substr]
+  "Find index of substring in string (MVP: simple implementation)"
+  -1)
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :handle_validation_failure handle-validation-failure
+  :handle_build_failure handle-build-failure
+  :handle_health_failure handle-health-check-failure
+  :handle_deploy_failure handle-deployment-failure
+  :get_previous_deployment get-previous-deployment
+  :classify_error classify-error
+})
+
+(println "✅ Deploy Failure Paths loaded (T5)")

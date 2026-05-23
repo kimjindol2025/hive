@@ -1,0 +1,298 @@
+;; ============================================================
+;; T6: Deploy Lifecycle Test Suite (Event Sourcing)
+;; Test Cases: Success, Validation Fail, Build Fail,
+;;             Health Fail+Rollback, Deterministic Replay
+;; ============================================================
+
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-state.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-event.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-projection.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-invariant.fl")
+(load "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/deploy-failure.fl")
+
+;; ==================== TEST UTILS ====================
+
+(defn reset-test-environment []
+  "Reset event log and deploy counter for clean test state"
+  (try
+    (do
+      (reset-deploy-counter)
+      {:reset true :message "Test environment reset"})
+    (catch $e
+      {:reset false :error (get $e "message")})))
+
+(defn assert-equal [$actual $expected $test-name]
+  "Assert equality, return test result"
+  (if (= $actual $expected)
+    {:pass true :test $test-name :actual $actual}
+    {:pass false :test $test-name :actual $actual :expected $expected}))
+
+(defn assert-state [$deploy-id $expected-state $test-name]
+  "Assert deployment state equals expected"
+  (let [[$proj (project-deployment-state $deploy-id)]
+        [$state (get $proj :state)]]
+    (assert-equal $state $expected-state $test-name)))
+
+;; ==================== TEST CASE 1: SUCCESS PATH ====================
+
+(defn test-case-01-success-path []
+  "Test: created → validating → building → packaging →
+          uploading → deploying → health_check → running
+
+   Expected: Deploy completes successfully, final state = :running
+  "
+  (do
+    (reset-test-environment)
+
+    ;; Create deployment
+    (let [[$deploy-id (next-deploy-id)]
+          [$service-name "test-service-01"]]
+      (do
+        ;; Emit success event sequence
+        (emit-event :started $deploy-id $service-name nil)
+        (emit-event :validated $deploy-id $service-name nil)
+        (emit-event :built $deploy-id $service-name nil)
+        (emit-event :packaged $deploy-id $service-name nil)
+        (emit-event :uploaded $deploy-id $service-name nil)
+        (emit-event :deployed $deploy-id $service-name nil)
+        (emit-event :health_ok $deploy-id $service-name nil)
+        (emit-event :success $deploy-id $service-name nil)
+
+        ;; Verify final state
+        (let [[$proj (project-deployment-state $deploy-id)]
+              [$state (get $proj :state)]
+              [$event-count (get $proj :event_count)]]
+          {
+            :test "case-01-success-path"
+            :pass (and (= $state :running) (= $event-count 8))
+            :final_state $state
+            :event_count $event-count
+            :deploy_id $deploy-id
+          })))))
+
+;; ==================== TEST CASE 2: VALIDATION FAILURE ====================
+
+(defn test-case-02-validation-failure []
+  "Test: created → validating → failed
+
+   Expected: Deploy fails at validation, final state = :failed
+  "
+  (do
+    (reset-test-environment)
+
+    (let [[$deploy-id (next-deploy-id)]
+          [$service-name "test-service-02"]]
+      (do
+        ;; Emit events: started → validated → fail
+        (emit-event :started $deploy-id $service-name nil)
+        (emit-event :validated $deploy-id $service-name nil)
+
+        ;; Handle validation failure
+        (let [[$failure-result (handle-validation-failure $deploy-id $service-name "Invalid configuration")]]
+          (do
+            ;; Verify failure state
+            (let [[$proj (project-deployment-state $deploy-id)]
+                  [$state (get $proj :state)]]
+              {
+                :test "case-02-validation-failure"
+                :pass (= $state :failed)
+                :final_state $state
+                :failure_reason (get $failure-result :error)
+                :is_terminal (get $failure-result :is_terminal)
+                :deploy_id $deploy-id
+              })))))))
+
+;; ==================== TEST CASE 3: BUILD FAILURE ====================
+
+(defn test-case-03-build-failure []
+  "Test: created → validating → building → failed
+
+   Expected: Deploy fails during build, final state = :failed
+  "
+  (do
+    (reset-test-environment)
+
+    (let [[$deploy-id (next-deploy-id)]
+          [$service-name "test-service-03"]]
+      (do
+        ;; Emit events: started → validated → built → fail
+        (emit-event :started $deploy-id $service-name nil)
+        (emit-event :validated $deploy-id $service-name nil)
+        (emit-event :built $deploy-id $service-name nil)
+
+        ;; Handle build failure
+        (let [[$failure-result (handle-build-failure $deploy-id $service-name "Compilation error")]]
+          (do
+            ;; Verify failure state
+            (let [[$proj (project-deployment-state $deploy-id)]
+                  [$state (get $proj :state)]]
+              {
+                :test "case-03-build-failure"
+                :pass (= $state :failed)
+                :final_state $state
+                :failure_reason (get $failure-result :error)
+                :is_terminal (get $failure-result :is_terminal)
+                :deploy_id $deploy-id
+              })))))))
+
+;; ==================== TEST CASE 4: HEALTH CHECK FAILURE + ROLLBACK ====================
+
+(defn test-case-04-health-failure-rollback []
+  "Test: First deploy (success), Second deploy (health fail) → rollback to first
+
+   Expected: Second deploy fails health check, rolls back to first deploy state
+  "
+  (do
+    (reset-test-environment)
+
+    ;; First deployment (successful)
+    (let [[$deploy-id-1 (next-deploy-id)]
+          [$service-name "test-service-04"]]
+      (do
+        (emit-event :started $deploy-id-1 $service-name nil)
+        (emit-event :validated $deploy-id-1 $service-name nil)
+        (emit-event :built $deploy-id-1 $service-name nil)
+        (emit-event :packaged $deploy-id-1 $service-name nil)
+        (emit-event :uploaded $deploy-id-1 $service-name nil)
+        (emit-event :deployed $deploy-id-1 $service-name nil)
+        (emit-event :health_ok $deploy-id-1 $service-name nil)
+        (emit-event :success $deploy-id-1 $service-name nil)
+
+        ;; Second deployment (fails health check)
+        (let [[$deploy-id-2 (next-deploy-id)]]
+          (do
+            (emit-event :started $deploy-id-2 $service-name nil)
+            (emit-event :validated $deploy-id-2 $service-name nil)
+            (emit-event :built $deploy-id-2 $service-name nil)
+            (emit-event :packaged $deploy-id-2 $service-name nil)
+            (emit-event :uploaded $deploy-id-2 $service-name nil)
+            (emit-event :deployed $deploy-id-2 $service-name nil)
+            (emit-event :health_ok $deploy-id-2 $service-name nil)
+
+            ;; Handle health check failure with rollback
+            (let [[$rollback-result (handle-health-check-failure $deploy-id-2 $service-name 8080 $deploy-id-1)]]
+              (do
+                ;; Verify states
+                (let [[$proj-1 (project-deployment-state $deploy-id-1)]
+                      [$proj-2 (project-deployment-state $deploy-id-2)]
+                      [$state-1 (get $proj-1 :state)]
+                      [$state-2 (get $proj-2 :state)]]
+                  {
+                    :test "case-04-health-failure-rollback"
+                    :pass (and (= $state-1 :running) (= $state-2 :rolled_back))
+                    :prev_deploy_state $state-1
+                    :curr_deploy_state $state-2
+                    :rollback_action (get $rollback-result :action)
+                    :reverted_to (get $rollback-result :reverted_to)
+                    :deploy_id_prev $deploy-id-1
+                    :deploy_id_curr $deploy-id-2
+                  }))))))))))
+
+;; ==================== TEST CASE 5: DETERMINISTIC REPLAY ====================
+
+(defn test-case-05-deterministic-replay []
+  "Test: Same event sequence emitted twice → identical state
+
+   Expected: Replaying events produces same final state (determinism guarantee)
+  "
+  (do
+    (reset-test-environment)
+
+    ;; First emission sequence
+    (let [[$deploy-id-1 (next-deploy-id)]
+          [$service-name "test-service-05"]
+          [$events-seq [:started :validated :built :packaged :uploaded :deployed :health_ok :success]]]
+      (do
+        ;; Emit first sequence
+        (for-each [$event-type $events-seq]
+          (emit-event $event-type $deploy-id-1 $service-name nil))
+
+        ;; Get first state
+        (let [[$proj-1 (project-deployment-state $deploy-id-1)]
+              [$state-1 (get $proj-1 :state)]
+              [$event-count-1 (get $proj-1 :event_count)]]
+          (do
+            ;; Reset and replay
+            (reset-test-environment)
+
+            ;; Create new deployment with same sequence
+            (let [[$deploy-id-2 (next-deploy-id)]]
+              (do
+                ;; Emit same sequence again
+                (for-each [$event-type $events-seq]
+                  (emit-event $event-type $deploy-id-2 $service-name nil))
+
+                ;; Get second state
+                (let [[$proj-2 (project-deployment-state $deploy-id-2)]
+                      [$state-2 (get $proj-2 :state)]
+                      [$event-count-2 (get $proj-2 :event_count)]]
+                  {
+                    :test "case-05-deterministic-replay"
+                    :pass (and (= $state-1 $state-2) (= $event-count-1 $event-count-2))
+                    :first_state $state-1
+                    :second_state $state-2
+                    :first_event_count $event-count-1
+                    :second_event_count $event-count-2
+                    :deterministic (= $state-1 $state-2)
+                  }))))))))))
+
+;; ==================== INVARIANT VERIFICATION ====================
+
+(defn test-invariants [$service-name]
+  "Verify all ACID invariants hold for service"
+  (let [[$i1 (verify-i1-monotonic-deploy-id $service-name)]
+        [$i2 (verify-i2-no-concurrent-deploy $service-name)]
+        [$i3 (verify-i3-single-running-version $service-name)]
+        [$i5 (verify-i5-failed-deployment-immutable $service-name)]]
+    {
+      :test "invariants"
+      :all_valid (and (get $i1 :valid) (get $i2 :valid) (get $i3 :valid) (get $i5 :valid))
+      :i1 (get $i1 :valid)
+      :i2 (get $i2 :valid)
+      :i3 (get $i3 :valid)
+      :i5 (get $i5 :valid)
+      :violations (if (not (get $i1 :valid)) (get $i1 :violations)
+                    (if (not (get $i2 :valid)) (get $i2 :violations)
+                      (if (not (get $i3 :valid)) (get $i3 :violations)
+                        (if (not (get $i5 :valid)) (get $i5 :violations) []))))
+    }))
+
+;; ==================== TEST RUNNER ====================
+
+(defn run-all-tests []
+  "Run all 5 test cases and report results"
+  (let [[$result-01 (test-case-01-success-path)]
+        [$result-02 (test-case-02-validation-failure)]
+        [$result-03 (test-case-03-build-failure)]
+        [$result-04 (test-case-04-health-failure-rollback)]
+        [$result-05 (test-case-05-deterministic-replay)]]
+    {
+      :total_tests 5
+      :passed (+ (if (get $result-01 :pass) 1 0)
+                 (if (get $result-02 :pass) 1 0)
+                 (if (get $result-03 :pass) 1 0)
+                 (if (get $result-04 :pass) 1 0)
+                 (if (get $result-05 :pass) 1 0))
+      :results [
+        $result-01
+        $result-02
+        $result-03
+        $result-04
+        $result-05
+      ]
+      :timestamp (now)
+    }))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  :test_case_01 test-case-01-success-path
+  :test_case_02 test-case-02-validation-failure
+  :test_case_03 test-case-03-build-failure
+  :test_case_04 test-case-04-health-failure-rollback
+  :test_case_05 test-case-05-deterministic-replay
+  :test_invariants test-invariants
+  :run_all_tests run-all-tests
+})
+
+(println "✅ Deploy Lifecycle Test Suite loaded (T6)")
