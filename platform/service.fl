@@ -1,0 +1,155 @@
+;; ============================================================
+;; STEP-007: service.create() MVP
+;; Create service directory + manifest + registry (FreeLang only)
+;; ============================================================
+
+(define SERVICES_DIR "/hive/services")
+(define REGISTRY_FILE "/hive/services/.registry.json")
+
+;; ==================== NAME VALIDATION ====================
+
+(defn validate-service-name [$name]
+  "Validate service name: lowercase, alphanumeric, hyphens only
+
+   ✅ blog, crm, shop, chat-service
+   ❌ Blog, CRM_APP, '', 'a b'
+  "
+  (cond
+    [(nil? $name) false]
+    [(= (length $name) 0) false]
+    [(> (length $name) 64) false]
+    ;; Check: only lowercase, digits, hyphens
+    [(not (regex-match? $name "^[a-z0-9-]+$")) false]
+    ;; Check: not starting with hyphen
+    [(= (string-index $name 0) "-") false]
+    ;; Check: not ending with hyphen
+    [(= (string-index $name (- (length $name) 1)) "-") false]
+    [true true]))
+
+;; ==================== REGISTRY OPERATIONS ====================
+
+(defn registry-read []
+  "Read services registry
+
+   Returns: {service-1: {...}, service-2: {...}}
+  "
+  (try
+    (let [$content (file_read REGISTRY_FILE)]
+      (json_parse $content))
+    (catch [$e]
+      ;; Registry doesn't exist yet
+      {})))
+
+(defn registry-write [$registry]
+  "Write services registry to disk"
+  (file_write REGISTRY_FILE (json_stringify $registry)))
+
+(defn registry-exists? [$name]
+  "Check if service already exists in registry"
+  (let [$registry (registry-read)]
+    (not (nil? (get $registry $name)))))
+
+;; ==================== DIRECTORY CREATION ====================
+
+(defn create-directory-structure [$path]
+  "Create base folder structure
+
+   frontend/
+   backend/
+   database/
+   storage/
+   tests/
+   docs/
+  "
+  (do
+    (fs:mkdir-p (str $path "/frontend"))
+    (fs:mkdir-p (str $path "/backend"))
+    (fs:mkdir-p (str $path "/database"))
+    (fs:mkdir-p (str $path "/storage"))
+    (fs:mkdir-p (str $path "/tests"))
+    (fs:mkdir-p (str $path "/docs"))))
+
+;; ==================== MANIFEST GENERATION ====================
+
+(defn generate-manifest [$name $description]
+  "Generate service manifest
+
+   Returns YAML string
+  "
+  (str
+    "name: " $name "\n"
+    "version: 0.1.0\n"
+    "description: " (or $description "") "\n"
+    "status: created\n"
+    "created_at: " (now) "\n"))
+
+;; ==================== MAIN SERVICE CREATE ====================
+
+(defn service.create [$name &optional [$description ""]]
+  "Create a new service
+
+   Usage:
+   (service.create \"blog\" \"Blog Service\")
+
+   Returns:
+   {:status \"created\" :service \"blog\" :path \"/hive/services/blog\"}
+
+   Errors:
+   - SERVICE_INVALID_NAME
+   - SERVICE_EXISTS
+   - SERVICE_CREATE_FAILED
+  "
+  (try
+    ;; 1. Validate name
+    (if (not (validate-service-name $name))
+      (error {:error "SERVICE_INVALID_NAME" :message (str "Invalid name: " $name)}))
+
+    ;; 2. Check for duplicates
+    (if (registry-exists? $name)
+      (error {:error "SERVICE_EXISTS" :message (str "Service already exists: " $name)}))
+
+    ;; 3. Create service directory
+    (let [$service-path (str SERVICES_DIR "/" $name)]
+      (do
+        (create-directory-structure $service-path)
+
+        ;; 4. Write manifest
+        (let [$manifest (generate-manifest $name $description)]
+          (file_write (str $service-path "/manifest.yml") $manifest))
+
+        ;; 5. Register service
+        (let [$registry (registry-read)
+              $new-entry {
+                "name" $name
+                "created_at" (now)
+                "path" $service-path
+                "status" "created"
+              }
+              $updated (assoc $registry $name $new-entry)]
+          (registry-write $updated))
+
+        ;; 6. Return success
+        {
+          "status" "created"
+          "service" $name
+          "path" $service-path
+          "message" (str "Service '" $name "' created successfully")
+        }))
+
+    (catch [$e]
+      {
+        "status" "error"
+        "error" (str $e)
+        "service" $name
+      })))
+
+;; ==================== EXPORTS ====================
+
+(define exports {
+  "create" service.create
+  "validate-name" validate-service-name
+  "registry-read" registry-read
+  "registry-write" registry-write
+})
+
+(print "✅ service.fl loaded")

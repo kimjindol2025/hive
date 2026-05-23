@@ -1,0 +1,106 @@
+;; ============================================================
+;; STEP-007: service.create() Tests
+;; ============================================================
+
+(load "./service.fl")
+
+(define test-count 0)
+(define test-passed 0)
+
+;; ==================== TEST FRAMEWORK ====================
+
+(defn test [$name $fn]
+  "Simple test runner"
+  (do
+    (+= test-count 1)
+    (try
+      (do
+        ($fn)
+        (+= test-passed 1)
+        (print "✅ PASS:" $name))
+      (catch [$e]
+        (print "❌ FAIL:" $name)
+        (print "   Error:" (str $e))))))
+
+(defn assert [$condition $message]
+  "Assert condition is true"
+  (if (not $condition)
+    (throw $message)))
+
+;; ==================== TESTS ====================
+
+;; Test 1: Create service successfully
+(test "service.create: valid name" (fn []
+  (let [$result (service.create "test-blog" "Test Blog")]
+    (assert (= (get $result "status") "created") "status should be 'created'")
+    (assert (= (get $result "service") "test-blog") "service name should match"))))
+
+;; Test 2: Validate name - reject uppercase
+(test "validate-service-name: reject uppercase" (fn []
+  (let [$result (validate-service-name "Blog")]
+    (assert (= $result false) "should reject uppercase"))))
+
+;; Test 3: Validate name - reject spaces
+(test "validate-service-name: reject spaces" (fn []
+  (let [$result (validate-service-name "my blog")]
+    (assert (= $result false) "should reject spaces"))))
+
+;; Test 4: Validate name - accept hyphens
+(test "validate-service-name: accept hyphens" (fn []
+  (let [$result (validate-service-name "my-blog")]
+    (assert (= $result true) "should accept hyphens"))))
+
+;; Test 5: Validate name - reject empty string
+(test "validate-service-name: reject empty" (fn []
+  (let [$result (validate-service-name "")]
+    (assert (= $result false) "should reject empty string"))))
+
+;; Test 6: Validate name - accept lowercase
+(test "validate-service-name: accept lowercase" (fn []
+  (let [$result (validate-service-name "blog")]
+    (assert (= $result true) "should accept lowercase"))))
+
+;; Test 7: Directory structure exists
+(test "service.create: creates directory" (fn []
+  (let [$service-name "test-dir-check"
+        $result (service.create $service-name "Test")
+        $path (get $result "path")]
+    (assert (fs:exists? (str $path "/frontend")) "frontend dir should exist")
+    (assert (fs:exists? (str $path "/backend")) "backend dir should exist")
+    (assert (fs:exists? (str $path "/database")) "database dir should exist"))))
+
+;; Test 8: Manifest file created
+(test "service.create: creates manifest" (fn []
+  (let [$service-name "test-manifest"
+        $result (service.create $service-name "Test")
+        $path (get $result "path")
+        $manifest-path (str $path "/manifest.yml")]
+    (assert (fs:exists? $manifest-path) "manifest.yml should exist")
+    (let [$content (file_read $manifest-path)]
+      (assert (str_includes? $content "name: test-manifest") "manifest should contain service name")))))
+
+;; Test 9: Duplicate prevention
+(test "service.create: prevent duplicate" (fn []
+  (let [$service-name "test-duplicate"
+        $result1 (service.create $service-name "First")
+        $result2 (service.create $service-name "Second")]
+    (assert (= (get $result1 "status") "created") "first create should succeed")
+    (assert (= (get $result2 "status") "error") "second create should fail")
+    (assert (str_includes? (str (get $result2 "error")) "SERVICE_EXISTS") "error should mention duplicate"))))
+
+;; Test 10: Invalid names
+(test "service.create: reject invalid names" (fn []
+  (let [$result (service.create "Blog_App" "Invalid")]
+    (assert (= (get $result "status") "error") "should reject underscore")
+    (assert (str_includes? (str (get $result "error")) "SERVICE_INVALID_NAME") "error should mention invalid name"))))
+
+;; ==================== SUMMARY ====================
+
+(print "")
+(print "════════════════════════════════════════")
+(print (str "Tests: " test-passed "/" test-count " passed"))
+(print "════════════════════════════════════════")
+
+(if (= test-passed test-count)
+  (print "✅ All tests passed!")
+  (print "❌ Some tests failed"))
