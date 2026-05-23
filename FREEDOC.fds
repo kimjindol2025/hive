@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "Alpha Phase 1 - STEP-006 Runtime Architecture 완료, MVP 구현 시작"
-  progress: "명세 100% (SPEC 1-9 + CANONICAL-API + Capability Matrix) → MVP 구현 (STEP-007)"
+  current: "Alpha Phase 1 - STEP-007 service.create() MVP 명세 완성, 구현 시작 (2026-05-25)"
+  progress: "명세 100% (SPEC + Runtime + STEP-007) → MVP 구현 (STEP-007 ~ STEP-010)"
 }
 
 FIXED {
@@ -20,10 +20,10 @@ FAILURE {
 }
 
 NEXT {
-  step: "STEP-007: service.create() MVP"
-  task: "포트 할당 + 폴더 생성 + 메타데이터 저장 구현"
+  step: "STEP-007: service.create() MVP 구현"
+  task: "포트 관리 → 메타데이터 생성 → 폴더 자동 생성 → 통합 (4 Phase)"
   target_date: "2026-05-25~26"
-  blockers: "없음 (Runtime Architecture 설계 완료)"
+  blockers: "없음 (명세 및 설계 완료, Phase 1-4 구현 시작)"
 }
 
 ---

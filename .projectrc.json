@@ -52,7 +52,7 @@
     "STEP-004": "✅ SPEC-006 최종 검수 및 승인 — MUST-1~5, SHOULD-1~3, FUTURE-1~3 분류",
     "STEP-005": "✅ Capability Matrix 재정렬 — 4-stage × 7-category × 5-field 완성",
     "STEP-006": "✅ Alpha Runtime Architecture — 6개 섹션 (Directory/Port/DB/Isolation/PM2/Lifecycle)",
-    "STEP-007": "📋 service.create() MVP (2026-05-25~26)",
+    "STEP-007": "🚀 service.create() MVP 명세 완성 (2026-05-25~26 구현)",
     "STEP-008": "📋 deploy() MVP (2026-05-27~28)",
     "STEP-009": "📋 blog-basic Template (2026-05-29~30)",
     "STEP-010": "📋 End-to-End Demo (2026-05-31)"
