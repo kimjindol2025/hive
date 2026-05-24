@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-016 Agent Runtime (MVP 90% 완성, STEP-016-2 디버깅 중)"
-  progress: "Foundation Layer ✅. STEP-016-1 (235줄, E2E CT-3 PASS). STEP-016-2 진행: update-agent-run 메커니즘 디버깅 필요. 다음: STORE 재진단 + service-create 연결 + E2E 6/6 PASS"
+  current: "STEP-016 Agent Runtime (6.5/10, STEP-016-2 진행 예정)"
+  progress: "Foundation Layer ✅ (95%). STEP-016-1 완료 (6.5/10, CT-3 PASS). 커버리지: Foundation 95% + Phase1 40% + Phase4-5 5%. HIVE-COVERAGE-ANALYSIS.md 작성 완료. 다음: STEP-016-2 (3시간) → STEP-017~020 구현"
 }
 
 FIXED {
@@ -20,9 +20,9 @@ FAILURE {
 }
 
 NEXT {
-  step: "AI Layer Phase 1: Agent Runtime + Prompt Registry + Vector Store + Model Registry + Cost Tracking (STEP-016~020)"
-  task: "STEP-016 (Agent Runtime, 포트 40300-40309) 구현 시작. 각 STEP마다 6개 E2E 테스트 필수. Foundation Layer 패턴 따르기 (Event Sourcing, Port Isolation, Declarative API)"
-  target_date: "2026-05-31 (Phase 1 시작) → 2026-06-28 (완료)"
+  step: "STEP-016-2 (3시간) → STEP-017~020 (2주) → Phase 4-5 (5주)"
+  task: "1. STEP-016-2: 응답형식 수정 + Task 분해 일반화 + service.create 연결. 2. STEP-016 최종: CT 6/6 PASS 검증. 3. STEP-017~020: 각 E2E 6개씩 (24개 테스트). 4. Phase 4-5: Workspace 격리 + hive-setup.sh"
+  target_date: "2026-06-28 (Phase 1 완료) → 2026-08-09 (Phase 5 완성)"
   blockers: "none"
 }
 
