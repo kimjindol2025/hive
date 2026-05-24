@@ -1,0 +1,82 @@
+;; ============================================================
+;; STEP-011: AI Workspace Isolation Tests
+;; ============================================================
+
+(load "platform/isolation.fl")
+
+;; 테스트 1: scope_key 생성
+(print "Test 1: scope_key 생성")
+(let [key (isolation-scope-key "shop" "agt_001" "sess_001")]
+  (print "  scope_key: " key)
+  (assert (= key "shop:agt_001:sess_001")))
+
+;; 테스트 2: 워크스페이스 경로
+(print "Test 2: 워크스페이스 경로")
+(let [path (isolation-workspace-path "shop" "agt_001" "sess_001")]
+  (print "  path: " path)
+  (assert (= path "/workspace/shop/agt_001/sess_001")))
+
+;; 테스트 3: 세션 생성
+(print "Test 3: 세션 생성")
+(let [result (isolation-session-create "shop" "agt_001" "sess_001" 3600000)]
+  (print "  result: " result)
+  (assert (= (get result "status") "created")))
+
+;; 테스트 4: 세션 heartbeat
+(print "Test 4: 세션 heartbeat")
+(let [key "shop:agt_001:sess_001"
+      result (isolation-session-heartbeat key 3600000)]
+  (print "  result: " result)
+  (assert (= (get result "status") "heartbeat_updated")))
+
+;; 테스트 5: 접근 제어
+(print "Test 5: 접근 제어")
+(let [scope1 "shop:agt_001:sess_001"
+      scope2 "shop:agt_002:sess_002"
+      can-access-same (isolation-can-access? scope1 scope1)
+      can-access-diff (isolation-can-access? scope1 scope2)]
+  (print "  same scope: " can-access-same)
+  (print "  diff scope: " can-access-diff)
+  (assert (= can-access-same true))
+  (assert (= can-access-diff false)))
+
+;; 테스트 6: 리소스 네임스페이스
+(print "Test 6: 리소스 네임스페이스")
+(let [scope "shop:agt_001:sess_001"
+      proc-key (isolation-proc-key scope "worker")
+      queue-key (isolation-queue-key scope "tasks")
+      cache-key (isolation-cache-key scope "data")
+      log-key (isolation-log-key scope)]
+  (print "  proc-key: " proc-key)
+  (print "  queue-key: " queue-key)
+  (print "  cache-key: " cache-key)
+  (print "  log-key: " log-key)
+  (assert (str-starts-with? proc-key "proc:"))
+  (assert (str-starts-with? queue-key "queue:"))
+  (assert (str-starts-with? cache-key "cache:"))
+  (assert (str-starts-with? log-key "logs:")))
+
+;; 테스트 7: 감사 로그
+(print "Test 7: 감사 로그")
+(let [scope "shop:agt_001:sess_001"
+      log-entry (isolation-audit-log "access" scope "resource_1" "allowed" "Read access granted")
+      logs (isolation-audit-logs-get scope 10)]
+  (print "  log entry: " log-entry)
+  (print "  logs count: " (get logs "total"))
+  (assert (> (get logs "total") 0)))
+
+;; 테스트 8: 세션 만료 정리
+(print "Test 8: 세션 만료 정리")
+(let [result (isolation-cleanup-expired)]
+  (print "  cleanup result: " result)
+  (assert (>= (get result "remaining") 0)))
+
+;; 테스트 9: 세션 삭제
+(print "Test 9: 세션 삭제")
+(let [scope "shop:agt_001:sess_001"
+      result (isolation-session-revoke scope)]
+  (print "  revoke result: " result)
+  (assert (= (get result "status") "revoked")))
+
+(print "")
+(print "✅ All isolation tests passed!")

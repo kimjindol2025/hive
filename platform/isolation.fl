@@ -1,0 +1,169 @@
+;; ============================================================
+;; STEP-011: AI Workspace Isolation Policy
+;; 세입자(tenant) + 에이전트(agent) + 세션(session) 격리
+;; ============================================================
+
+;; ==================== ID 모델 ====================
+
+;; scope_key: tenant_id:agent_id:session_id
+(defn isolation-scope-key [tenant-id agent-id session-id]
+  (str tenant-id ":" agent-id ":" session-id))
+
+;; 워크스페이스 경로: /workspace/{tenant_id}/{agent_id}/{session_id}
+(defn isolation-workspace-path [tenant-id agent-id session-id]
+  (str "/workspace/" tenant-id "/" agent-id "/" session-id))
+
+;; ==================== 접근 제어 ====================
+
+;; 현재 agent가 scope_key에 접근할 수 있는가?
+(defn isolation-can-access? [current-scope target-scope]
+  (= current-scope target-scope))
+
+;; ==================== 리소스 네임스페이스 ====================
+
+;; 프로세스 네임스페이스
+(defn isolation-proc-key [scope-key process-name]
+  (str "proc:" scope-key ":" process-name))
+
+;; 큐 네임스페이스
+(defn isolation-queue-key [scope-key queue-name]
+  (str "queue:" scope-key ":" queue-name))
+
+;; 캐시 네임스페이스
+(defn isolation-cache-key [scope-key cache-name]
+  (str "cache:" scope-key ":" cache-name))
+
+;; 로그 네임스페이스
+(defn isolation-log-key [scope-key]
+  (str "logs:" scope-key))
+
+;; ==================== 세션 관리 ====================
+
+;; 세션 저장소 (메모리 + 파일 동기화)
+(define sessions (atom {}))
+
+;; 세션 생성: lease 획득
+(defn isolation-session-create [tenant-id agent-id session-id ttl-ms]
+  (try
+    (let [scope-key (isolation-scope-key tenant-id agent-id session-id)
+          now (now-ms)
+          expires-at (+ now ttl-ms)
+          session {
+            "tenant_id" tenant-id
+            "agent_id" agent-id
+            "session_id" session-id
+            "scope_key" scope-key
+            "created_at" now
+            "expires_at" expires-at
+            "heartbeat_at" now
+            "status" "active"
+          }]
+      (swap! sessions (fn [s] (assoc s scope-key session)))
+      {:status "created" :scope_key scope-key :expires_at expires-at})
+    (catch [e]
+      (throw {:error "ISOLATION_SESSION_CREATE_FAILED" :message (str e)}))))
+
+;; 세션 갱신: heartbeat
+(defn isolation-session-heartbeat [scope-key ttl-ms]
+  (try
+    (let [session (get @sessions scope-key)
+          now (now-ms)
+          expires-at (+ now ttl-ms)]
+      (if (nil? session)
+        (throw {:error "ISOLATION_SESSION_NOT_FOUND"})
+        (do
+          (swap! sessions (fn [s]
+            (assoc s scope-key (assoc session "heartbeat_at" now "expires_at" expires-at))))
+          {:status "heartbeat_updated" :expires_at expires-at})))
+    (catch [e]
+      (throw {:error "ISOLATION_SESSION_HEARTBEAT_FAILED" :message (str e)}))))
+
+;; 세션 만료 확인
+(defn isolation-session-expired? [scope-key]
+  (let [session (get @sessions scope-key)
+        now (now-ms)]
+    (if (nil? session)
+      true
+      (>= now (get session "expires_at" 0)))))
+
+;; 세션 삭제: 워크스페이스 회수
+(defn isolation-session-revoke [scope-key]
+  (try
+    (swap! sessions (fn [s] (dissoc s scope-key)))
+    {:status "revoked" :scope_key scope-key}
+    (catch [e]
+      (throw {:error "ISOLATION_SESSION_REVOKE_FAILED" :message (str e)}))))
+
+;; 자동 만료 정리 (주기적 호출)
+(defn isolation-cleanup-expired []
+  (try
+    (let [now (now-ms)
+          expired (filter (fn [kv]
+            (let [session (second kv)]
+              (>= now (get session "expires_at" 0))))
+            @sessions)]
+      (loop [remaining expired]
+        (if (empty? remaining)
+          nil
+          (do
+            (let [scope-key (first (first remaining))]
+              (swap! sessions (fn [s] (dissoc s scope-key))))
+            (recur (rest remaining)))))
+      {:cleaned (count expired) :remaining (count @sessions)})
+    (catch [e]
+      (throw {:error "ISOLATION_CLEANUP_FAILED" :message (str e)}))))
+
+;; ==================== 감사 로그 ====================
+
+(define audit-logs (atom []))
+
+(defn isolation-audit-log [action scope-key resource status message]
+  (try
+    (let [entry {
+          "timestamp" (now-ms)
+          "action" action
+          "scope_key" scope-key
+          "resource" resource
+          "status" status
+          "message" message
+        }]
+      (swap! audit-logs (fn [logs] (conj logs entry)))
+      entry)
+    (catch [e]
+      nil)))
+
+;; 감사 로그 조회
+(defn isolation-audit-logs-get [scope-key limit]
+  (try
+    (let [all-logs @audit-logs
+          filtered (filter (fn [log]
+            (or (nil? scope-key) (= (get log "scope_key") scope-key)))
+            all-logs)
+          count (length filtered)
+          result (if (> count limit)
+            (take limit (drop (- count limit) filtered))
+            filtered)]
+      {:total count :logs result})
+    (catch [e]
+      {:total 0 :logs []})))
+
+;; ==================== 내보내기 ====================
+
+(define exports {
+  "isolation-scope-key" isolation-scope-key
+  "isolation-workspace-path" isolation-workspace-path
+  "isolation-can-access?" isolation-can-access?
+  "isolation-proc-key" isolation-proc-key
+  "isolation-queue-key" isolation-queue-key
+  "isolation-cache-key" isolation-cache-key
+  "isolation-log-key" isolation-log-key
+  "isolation-session-create" isolation-session-create
+  "isolation-session-heartbeat" isolation-session-heartbeat
+  "isolation-session-expired?" isolation-session-expired?
+  "isolation-session-revoke" isolation-session-revoke
+  "isolation-cleanup-expired" isolation-cleanup-expired
+  "isolation-audit-log" isolation-audit-log
+  "isolation-audit-logs-get" isolation-audit-logs-get
+})
+
+(print "✅ isolation.fl loaded")
