@@ -63,13 +63,10 @@
 
 ;; ==================== 라우팅 ====================
 
-(server_get \"/\" (fn [req] (handle-index req)))
-(server_get \"/api/status\" (fn [req] (handle-api-status req)))
+(server_get \"/\" \"handle-index\")
+(server_get \"/api/status\" \"handle-api-status\")
 
-;; ==================== 시작 ====================
-
-(print \"🚀 " app-name " on port " port "\")
-(server-start " port ")"
+(print \"🚀 " app-name " on port " port "\")"
     )]
     content))
 
@@ -116,14 +113,11 @@
 
 ;; ==================== 라우팅 ====================
 
-(server_get \"/api/items\" (fn [req] (handle-api-list req)))
-(server_post \"/api/items\" (fn [req] (handle-api-create req)))
-(server_get \"/api/items/:id\" (fn [req] (handle-api-get req)))
+(server_get \"/api/items\" \"handle-api-list\")
+(server_post \"/api/items\" \"handle-api-create\")
+(server_get \"/api/items/:id\" \"handle-api-get\")
 
-;; ==================== 시작 ====================
-
-(print \"🚀 " app-name " on port " port "\")
-(server-start " port ")"
+(print \"🚀 " app-name " on port " port "\")"
     )]
     content))
 
@@ -174,13 +168,11 @@
     \"timestamp\" (now-ms)
   }))
 
-(server_get \"/health\" (fn [req] (handle-health req)))
+;; ==================== 라우팅 ====================
 
-;; ==================== 시작 ====================
+(server_get \"/health\" \"handle-health\")
 
-(print \"🚀 " app-name " (Agent) on port " port "\")
-(agent-loop)  ;; 에이전트 시작
-(server-start " port ")"
+(print \"🚀 " app-name " (Agent) on port " port "\")"
     )]
     content))
 
