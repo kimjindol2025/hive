@@ -67,7 +67,7 @@
 (server_get \"/api/status\" \"handle-api-status\")
 
 (println \"🚀 " app-name " on port " port "\")
-(server-start " port ")"
+(server-start " port ") ; STEP-014: FreeLang HTTP 라우팅의 필수 패턴
     )]
     content))
 
@@ -118,8 +118,8 @@
 (server_post \"/api/items\" \"handle-api-create\")
 (server_get \"/api/items/:id\" \"handle-api-get\")
 
-(println \"🚀 " app-name " on port " port "\")
-(server-start " port ")"
+(println \"🚀 " app-name " on port " port "\") ; STEP-014: FreeLang HTTP 라우팅의 필수 패턴
+(server-start " port ")
     )]
     content))
 
@@ -174,8 +174,8 @@
 
 (server_get \"/health\" \"handle-health\")
 
-(println \"🚀 " app-name " (Agent) on port " port "\")
-(server-start " port ")"
+(println \"🚀 " app-name " (Agent) on port " port "\") ; STEP-014: FreeLang HTTP 라우팅의 필수 패턴
+(server-start " port ")
     )]
     content))
 

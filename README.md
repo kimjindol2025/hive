@@ -1,6 +1,6 @@
 # Hive: FreeLang AI Runtime Platform
 
-**상태**: Hive v0.1.0-alpha | STEP-007~014 구현 완료 ✅ | STEP-009 Mini E2E PASS
+**상태**: Hive v0.1.0-alpha | STEP-007~015 구현 완료 ✅ | Phase 3-A E2E 시연 완료 ✅ | Phase 3-B 진행 예정 | STEP-009 Mini E2E PASS
 
 > **Hive는 AI와 인간이 범용 애플리케이션·에이전트·서비스를 구축할 때 반복되는 인프라·구조·운영 작업을 제거하고 핵심 로직에만 집중하게 만드는 Application Operating System이다.**
 
@@ -21,10 +21,11 @@
 | **012** | Monitoring | ✅ FINAL PASS | ✅ | ✅ | 단위 테스트 통과 |
 | **013** | Boilerplate Generator | ✅ FINAL PASS | ✅ | ✅ | E2E 검증 완료 (demo-app 생성) |
 | **014** | Templates `server-start` | ✅ FINAL PASS | ✅ | ✅ | 라우팅 문제 해결 (Type A/B/C 검증 완료) |
+| **015** | Boilerplate E2E Scripts | ✅ FINAL PASS | ✅ | ✅ | gen-boilerplate.sh, e2e-simple.sh, e2e-integrated.sh 작성 및 E2E 시연 완료 |
 
 **상태 기준**:
 - **✅ PASS**: 구현 완료, E2E 검증 완료
-- **⏳ OUTSTANDING**: 구현은 완료했으나 전체 운영 시나리오 검증 대기 (예: 첫 앱 배포 E2E 시연)
+- **⏳ OUTSTANDING**: 구현은 완료했으나 전체 운영 시나리오 검증 대기 (예: Phase 3-B 대시보드 Web UI 개선)
 - **📋 PLANNED**: v1.1 이상 계획 중
 - **📄 SPEC_ONLY**: 명세만 작성, 미구현
 
@@ -33,7 +34,7 @@
 ## ⏳ Outstanding Items
 
 **현재**: 모든 STEP 구현 완료 ✅
-**세부**: 핵심 기능 구현 완료. Boilerplate generator 및 템플릿 라우팅 문제 해결. 이제 첫 앱 배포 E2E 시연이 남아있습니다.
+**세부**: 핵심 기능 구현 완료. Boilerplate generator 및 템플릿 라우팅 문제 해결, Boilerplate E2E 스크립트 작성 및 시연 완료. 이제 Phase 3-B (대시보드 Web UI 개선)가 남아있습니다.
 Phase 1-3 PASS (2026-05-24 세션)
 Phase 4-7 PASS (2026-05-24 세션)
 ---
@@ -134,6 +135,9 @@ platform/
 ├── deploy.fl           — STEP-010: 배포 엔진
 ├── boilerplate.fl      — STEP-013: 보일러플레이트 생성기
 ├── templates.fl        — STEP-013: 템플릿 정의 (Type A/B/C)
+├── tests/e2e-integrated.sh  — STEP-015: 6단계 통합 E2E 파이프라인 스크립트
+├── tests/gen-boilerplate.sh — STEP-015: Boilerplate 자동 생성 스크립트
+├── tests/e2e-simple.sh      — STEP-015: Boilerplate E2E 파이프라인 스크립트
 ├── health.fl           — STEP-011: 헬스 체크
 ├── monitoring.fl       — STEP-012: 모니터링
 ├── *.test.fl           — 테스트 (총 88개)

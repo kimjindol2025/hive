@@ -1,0 +1,138 @@
+;; ============================================================
+;; blog-basic: Hive Blog Template MVP
+;; STEP-009: Posts + Event Sourcing
+;; ============================================================
+
+;; Simple data store (in-memory for MVP)
+(define STORE {
+  "posts" {}      ;; {id -> post}
+  "events" []     ;; event log
+  "next_id" 1     ;; simple counter
+})
+
+(defn get-store [key] (get STORE key))
+(defn put-store [key val] (define STORE (assoc STORE key val)))
+
+;; ==================== EVENT LOG ====================
+
+(defn log-event [post-id event-type payload]
+  "Append event to log"
+  (let [event {"post_id" post-id "event_type" event-type "payload" payload}
+        events (push (get-store "events") event)]
+    (put-store "events" events)))
+
+;; ==================== POSTS AGGREGATE ====================
+
+(defn create-post [title slug content author]
+  "Create post (draft), returns ID"
+  (let [id (str "p" (get-store "next_id"))
+        posts (get-store "posts")
+        post {"id" id "title" title "slug" slug "content" content "status" "draft" "author" author}]
+    (do
+      (log-event id "post.created" {"title" title "slug" slug})
+      (put-store "posts" (assoc posts id post))
+      (put-store "next_id" (+ (get-store "next_id") 1))
+      id)))
+
+(defn publish-post [id]
+  "Publish post"
+  (let [posts (get-store "posts")
+        post (get posts id)]
+    (if (nil? post)
+      false
+      (do
+        (log-event id "post.published" {})
+        (put-store "posts" (assoc posts id (assoc post "status" "published")))
+        true))))
+
+(defn get-post [id]
+  "Get post by ID"
+  (get (get-store "posts") id))
+
+(defn get-post-slug [slug]
+  "Get published post by slug"
+  (let [posts (obj-values (get-store "posts"))]
+    (first (filter (fn [p]
+      (and (= (get p "slug") slug) (= (get p "status") "published")))
+      posts))))
+
+(defn list-posts []
+  "List published posts"
+  (filter (fn [p] (= (get p "status") "published"))
+          (obj-values (get-store "posts"))))
+
+;; ==================== HANDLERS ====================
+
+(defn handle-list [req]
+  "GET /posts"
+  (let [posts (list-posts)
+        items (map (fn [p]
+          (str "<li><a href=\"/posts/" (get p "slug") "\">" (get p "title") "</a></li>"))
+          posts)]
+    (server-html (str
+      "<html><body>"
+      "<h1>Posts</h1>"
+      "<a href=\"/posts/new\">+ New</a>"
+      "<ul>" (apply str items) "</ul>"
+      "</body></html>"))))
+
+(defn handle-detail [req slug]
+  "GET /posts/:slug"
+  (let [post (get-post-slug slug)]
+    (if (nil? post)
+      (server-status 404 "Not found")
+      (server-html (str
+        "<html><body>"
+        "<a href=\"/posts\">Back</a>"
+        "<h1>" (get post "title") "</h1>"
+        "<p>" (get post "author") "</p>"
+        "<div>" (get post "content") "</div>"
+        "</body></html>")))))
+
+(defn handle-form [req]
+  "GET /posts/new"
+  (server-html (str
+    "<html><body>"
+    "<h1>New Post</h1>"
+    "<form action=\"/posts\" method=\"POST\">"
+    "<input name=\"title\" placeholder=\"Title\" required><br>"
+    "<input name=\"slug\" placeholder=\"Slug\" required><br>"
+    "<textarea name=\"content\" placeholder=\"Content\"></textarea><br>"
+    "<button value=\"draft\" name=\"action\">Save</button>"
+    "<button value=\"publish\" name=\"action\">Publish</button>"
+    "</form>"
+    "</body></html>")))
+
+(defn handle-save [req]
+  "POST /posts"
+  (let [body (get req "body")
+        title (get body "title")
+        slug (get body "slug")
+        content (get body "content")
+        action (get body "action")
+        id (create-post title slug content "Anonymous")]
+    (if (= action "publish")
+      (do (publish-post id) (server-redirect "/posts"))
+      (server-redirect "/posts"))))
+
+(defn handle-publish [req id]
+  "POST /posts/:id/publish"
+  (let [ok (publish-post id)]
+    (server-json {"ok" ok})))
+
+;; ==================== ROUTER ====================
+
+(defn request-handler [req]
+  (let [m (get req "method") p (get req "path")]
+    (cond
+      [(and (= m "GET") (= p "/posts")) (handle-list req)]
+      [(and (= m "GET") (= p "/posts/new")) (handle-form req)]
+      [(and (= m "GET") (starts-with p "/posts/") (> (length p) 7))
+       (handle-detail req (str-replace p "/posts/" ""))]
+      [(and (= m "POST") (= p "/posts")) (handle-save req)]
+      [(and (= m "POST") (starts-with p "/posts/") (ends-with p "/publish"))
+       (let [id (str-replace (str-replace p "/posts/" "") "/publish" "")]
+         (handle-publish req id))]
+      [true (server-status 404 "")])))
+
+(println "blog-basic loaded")

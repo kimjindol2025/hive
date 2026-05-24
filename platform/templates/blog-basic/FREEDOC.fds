@@ -1,0 +1,141 @@
+version: 2
+
+POSITION {
+  status: todo
+  current: "STEP-009: blog-basic MVP 구현 시작"
+  progress: "Phase 1: Data model + Event Sourcing (기본 구현)"
+}
+
+FIXED {
+  name: "blog-basic"
+  version: "0.1.0-alpha"
+  stack: freelang_v11
+  entry: "app/server.fl"
+  db: sqlite
+}
+
+FAILURE {
+  cause: "none (신규 템플릿)"
+  fix: "N/A"
+}
+
+NEXT {
+  step: "STEP-009 구현 진행"
+  task: "API 엔드포인트 검증 + UI 완성 + E2E 테스트"
+  target_date: "2026-05-26"
+  blockers: "Database functions (uuid, time-now-iso, db-exec, db-query 등) 표준 지원 확인"
+}
+
+---
+
+# blog-basic: Hive Platform Template
+
+## STEP-009 목표
+
+Posts aggregate 기반 블로그 시스템 — Event Sourcing 패턴 적용
+
+```
+create-post
+  ↓ [event: post.created]
+  ↓
+[draft] ← update → update-post [event: post.updated]
+  ↓
+publish-post [event: post.published]
+  ↓
+[published] ← list → get-post-by-slug
+  ↓
+archive-post [event: post.archived]
+  ↓
+[archived]
+```
+
+## 데이터 모델
+
+### Posts Table
+```sql
+id          TEXT PRIMARY KEY
+title       TEXT NOT NULL
+slug        TEXT UNIQUE NOT NULL
+content     TEXT NOT NULL
+status      TEXT NOT NULL (draft|published|archived)
+author      TEXT NOT NULL
+created_at  TEXT NOT NULL
+updated_at  TEXT NOT NULL
+```
+
+### Post Events Log
+```sql
+id          INTEGER PRIMARY KEY AUTOINCREMENT
+post_id     TEXT NOT NULL
+event_type  TEXT NOT NULL
+payload     TEXT NOT NULL (JSON)
+timestamp   TEXT NOT NULL
+```
+
+## 이벤트 목록
+
+| Event | Payload | Trigger |
+|-------|---------|---------|
+| post.created | {id, title, slug, content, author} | create-post |
+| post.updated | {id, title, content} | update-post |
+| post.published | {id} | publish-post |
+| post.archived | {id} | archive-post |
+
+## API Endpoints (5개 최소)
+
+| Method | Path | Handler | Status |
+|--------|------|---------|--------|
+| GET | /posts | handle-list-page | ✅ |
+| GET | /posts/new | handle-new-post-form | ✅ |
+| GET | /posts/:slug | handle-post-detail | ✅ |
+| POST | /posts | handle-create-post | ✅ |
+| POST | /posts/:id/publish | handle-publish-post | ✅ |
+
+## UI Pages (3개 최소)
+
+| Page | Route | Content |
+|------|-------|---------|
+| 목록 | /posts | Published posts list (title, author, created_at) |
+| 에디터 | /posts/new | Form (title, slug, content, save/publish buttons) |
+| 상세 | /posts/:slug | Post detail (title, author, content, created_at) |
+
+## 불변식 (Invariants)
+
+1. **상태 전이**: draft → published → archived (역전이 금지)
+2. **Slug 유일성**: slug 중복 금지
+3. **Event 불변성**: 이벤트 log는 append-only
+4. **Projection 일관성**: events 재생 시 동일한 최종 상태 도달
+
+## 종료 조건 (Exit Criteria)
+
+- [ ] Post 생성 (draft)
+- [ ] Post 발행 (publish)
+- [ ] 목록 조회 (list-posts)
+- [ ] 상세 조회 (get-post-by-slug)
+- [ ] 새로고침 후 데이터 유지
+- [ ] E2E 시나리오 통과
+
+## 테스트 시나리오 (E2E)
+
+```
+1. POST /posts {title: "Hello", slug: "hello", content: "World", action: "save"}
+   → 201, {status: "draft", id: "uuid1"}
+
+2. POST /posts/uuid1/publish
+   → 200, {status: "published", id: "uuid1"}
+
+3. GET /posts
+   → 200, HTML with "Hello" post
+
+4. GET /posts/hello
+   → 200, HTML with post detail
+
+5. Reload page
+   → 200, same content persisted
+```
+
+---
+
+**상태**: STEP-009 시작 (2026-05-24)
+**담당**: Claude (Implementation)
+**다음**: STEP-010 (E2E Platform Demo)

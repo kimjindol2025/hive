@@ -1,7 +1,7 @@
 # 📚 SPEC-004: Platform API
 
 **Spec-Version**: 1.0.0  
-**Status**: Approved (Many APIs Implemented, Boilerplate Generator Integrated)  
+**Status**: Approved (Many APIs Implemented, Boilerplate Generator Integrated, Routing Fixed, STEP-015 E2E 시연 완료, Phase 3-B 진행 예정)  
 **Implementation**: Partial (Alpha Phase 1)  
 **Target**: Hive v1.0  
 **Current**: Alpha Phase 1  

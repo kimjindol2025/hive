@@ -448,7 +448,7 @@ service.create("myapp", "desc")
 ---
 
 ## 🎯 Phase별 확장 계획
-### Phase 1 (완료): Service Abstraction
+
 ### Phase 1 (현재): Service Abstraction
 ```
 ✅ service.create()

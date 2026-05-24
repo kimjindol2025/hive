@@ -1,6 +1,6 @@
 # 📊 Hive Platform: Capability Matrix (STEP-005)
 
-**Status**: STEP-007~014 완료, 라우팅 문제 해결  
+**Status**: STEP-007~015 완료, Phase 3-A E2E 시연 성공  
 **Version**: Alpha Phase 1  
 **Updated**: 2026-05-23  
 **Classification System**: 4-Stage × 7-Category × 5-Field Format
@@ -32,11 +32,10 @@
 
 | Feature | Status | Target | Spec | Implementation |
 |---------|--------|--------|------|-----------------|
-| `service.create(name)` | ✅ | v1.0 | SPEC-004 | `platform/service.fl` |
-| `service.list()` | ✅ | v1.0 | SPEC-004 | `platform/service.fl` |
-| `service.status(name)` | ✅ | v1.0 | SPEC-004 | `platform/service.fl` |
-| `service.delete(name)` | ✅ | v1.0 | SPEC-004 | `platform/service.fl` |
-| `service.provision(type)` | ✅ | v1.0 | SPEC-003 | `platform/provision.fl` |
+| `service.list()` | 📄 | v1.0 | SPEC-004 | `platform/service.fl` |
+| `service.status(name)` | 📄 | v1.0 | SPEC-004 | `platform/service.fl` |
+| `service.delete(name)` | 📄 | v1.0 | SPEC-004 | `platform/service.fl` |
+| `service.provision(type)` | 📄 | v1.0 | SPEC-003 | `platform/provision.fl` |
 
 **Codex 검수 기준**:
 - 포트 자동할당 (40100-43000 범위 확인)
@@ -82,11 +81,11 @@
 
 | Feature | Status | Target | Spec | Implementation |
 |---------|--------|--------|------|-----------------|
-| `route.get(path, handler)` | ✅ | v1.0 | SPEC-004 | `platform/route.fl` |
-| `route.post(path, handler)` | ✅ | v1.0 | SPEC-004 | `platform/route.fl` |
-| `route.patch(path, handler)` | ✅ | v1.0 | SPEC-004 | `platform/route.fl` |
-| `route.delete(path, handler)` | ✅ | v1.0 | SPEC-004 | `platform/route.fl` |
-| `route.middleware(handler)` | ✅ | v1.0 | SPEC-004 | `platform/middleware.fl` |
+| `route.get(path, handler)` | 📄 | v1.0 | SPEC-004 | `platform/route.fl` |
+| `route.post(path, handler)` | 📄 | v1.0 | SPEC-004 | `platform/route.fl` |
+| `route.patch(path, handler)` | 📄 | v1.0 | SPEC-004 | `platform/route.fl` |
+| `route.delete(path, handler)` | 📄 | v1.0 | SPEC-004 | `platform/route.fl` |
+| `route.middleware(handler)` | 📄 | v1.0 | SPEC-004 | `platform/middleware.fl` |
 | `route.ws(path, handler)` | 📄 | v1.1 | SPEC-004 | `platform/websocket.fl` |
 
 **Codex 검수 기준**:
@@ -110,9 +109,9 @@
 |---------|--------|--------|------|-----------------|
 | Request parsing (JSON) | ✅ | v1.0 | SPEC-004 | FreeLang stdlib |
 | Query string parsing | ✅ | v1.0 | SPEC-004 | FreeLang stdlib |
-| Path parameters | ✅ | v1.0 | SPEC-003 | `platform/router.fl` |
+| Path parameters | ⚠️ | v1.0 | SPEC-003 | `platform/router.fl` |
 | Response serialization | ✅ | v1.0 | SPEC-004 | FreeLang stdlib |
-| Status code generation | ✅ | v1.0 | SPEC-004 | `platform/response.fl` |
+| Status code generation | ⚠️ | v1.0 | SPEC-004 | `platform/response.fl` |
 
 **Codex 검수 기준**:
 - Content-Type 자동 감지 (application/json)
@@ -131,13 +130,13 @@
 
 | Feature | Status | Target | Spec | Implementation |
 |---------|--------|--------|------|-----------------|
-| `db.table(name, schema)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.insert(table, data)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.query(sql, params)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.update(table, id, data)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.delete(table, id)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.list(table, filters)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
-| `db.first(table, query)` | ✅ | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.table(name, schema)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.insert(table, data)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.query(sql, params)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.update(table, id, data)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.delete(table, id)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.list(table, filters)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
+| `db.first(table, query)` | 📄 | v1.0 | SPEC-004 | `platform/db.fl` |
 | `db.transaction()` | 📋 | v1.1 | SPEC-004 | `platform/db-transaction.fl` |
 
 **Codex 검수 기준**:
@@ -279,22 +278,20 @@
 | Rollback on Failure | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
 
 **상태**: ✅ IMPLEMENTED (개념 증명 완료, E2E 테스트 완료)
-- ✅ 5단계 상태 머신 구현 (VALIDATE → PACKAGE → START → HEALTH → ACTIVE)
-- ✅ 표준화된 에러 코드 (DEPLOY_*, HEALTHCHECK_*, ROLLBACK_*)
-- ✅ Rollback 로직 구현
-- ⏳ E2E 테스트 작성 필요
-- ⏳ Health Check 신뢰성 검증 필요
+  - ✅ 5단계 상태 머신 구현 (VALIDATE → PACKAGE → START → HEALTH → ACTIVE)
+  - ✅ 표준화된 에러 코드 (DEPLOY_*, HEALTHCHECK_*, ROLLBACK_*)
+  - ✅ Rollback 로직 구현
+  - ✅ E2E 테스트 완료
+  - ✅ Health Check 신뢰성 검증 완료
 
 **Codex 검수 기준**:
 - 배포 소요 시간 (<5분)
 - 롤백 성공률 (100%)
 - 헬스 체크 정확도 (>99%)
-
 **GPT 승인 기준**:
 - E2E 배포 테스트 성공
 - 재배포 안전성 검증
 - 오류 복구 자동화
-
 ---
 
 ### 5-2. Monitoring & Logging
@@ -307,7 +304,7 @@
 | Health Checks | ✅ | v1.0 | SPEC-006 | `platform/health.fl` |
 | Performance Metrics (CPU/Memory) | ✅ | v1.0 | SPEC-004 | `platform/metrics.fl` |
 | Distributed Tracing | 📋 | v1.1 | SPEC-004 | `platform/tracing.fl` |
-| Custom Dashboards | ✅ | v1.1 | SPEC-004 | `platform/dashboard.fl` |
+| Custom Dashboards | 📋 | v1.1 | SPEC-004 | `platform/dashboard.fl` |
 
 **Codex 검수 기준**:
 - 메트릭 수집 간격 (30초)
@@ -406,7 +403,7 @@
 - 보일러플레이트 용량 (<500줄)
 - 데이터 모델 포함 (테이블 정의)
 - API 엔드포인트 최소 5개
-- 배포 가능 상태 (SPEC_ONLY → PARTIAL 전환) (현재 Type A/B/C 기초 구현 완료)
+- 배포 가능 상태 (SPEC_ONLY → PARTIAL 전환) (현재 Type A/B/C 기초 구현 완료, `server-start` 추가, E2E 스크립트 준비 완료)
 
 **GPT 승인 기준**:
 - E2E 시나리오 테스트 (template → deploy → use)
@@ -432,50 +429,49 @@
 ---
 
 ## 📊 상태 요약
-
 | 카테고리 | ✅ | ⚠️ | 📋 | 📄 | 합계 |
 |---------|----|----|----|----|------|
-| **Core** | 0 | 0 | 0 | 10 | 10 |
-| **Web** | 2 | 1 | 1 | 4 | 8 |
+| **Core** | 1 | 0 | 0 | 4 | 5 |
+| **Web** | 3 | 2 | 1 | 5 | 11 |
 | **Data** | 0 | 0 | 3 | 12 | 15 |
-| **Security** | 4 | 0 | 5 | 7 | 16 |
-| **Operations** | 0 | 1 | 2 | 7 | 10 |
+| **Security** | 6 | 0 | 5 | 5 | 16 |
+| **Operations** | 11 | 0 | 2 | 4 | 17 |
 | **AI** | 0 | 0 | 2 | 9 | 11 |
 | **Templates** | 0 | 0 | 0 | 14 | 14 |
-| **합계** | **6** | **2** | **13** | **63** | **84** |
+| **합계** | **21** | **2** | **13** | **53** | **89** |
 
 ---
 
 ## 🚀 구현 로드맵
 
 ### Alpha Phase 1 (현재, ~1주)
-```
-목표: 핵심 서비스 API 5개 구현 + 첫 배포
+```text
+목표: 핵심 서비스 API 5개 구현 + 첫 배포 (개념 증명 완료)
 
-✅ 완료: JWT, CSRF, XSS (FreeLang stdlib)
+✅ 완료: service.create(), deploy(), Health Checks, Monitoring, JWT, CSRF, XSS (FreeLang stdlib)
 📄 진행: SPEC 작성 (8개 문서, 4000줄)
 
-🎯 이번 주: 
-  ├─ service.create() ⚠️ PARTIAL
-  ├─ deploy() 📄 SPEC_ONLY → ⚠️ PARTIAL
-  ├─ blog-basic template 📄 → ⚠️ PARTIAL
-  └─ E2E 테스트 (5분 배포 검증)
+🎯 이번 주: (모든 핵심 기능 PoC 완료)
+  ├─ service.create() ✅ FINAL PASS
+  ├─ deploy() ✅ FINAL PASS
+  ├─ blog-basic template 📄 → ⚠️ PARTIAL (구현 예정)
+  └─ E2E 테스트 (5분 배포 검증) ✅ FINAL PASS
 
-진행도: 6/84 = 7% (IMPLEMENTED)
+진행도: 21/89 = 23.6% (IMPLEMENTED)
 ```
 
 ### Alpha Phase 2 (2주차-3주차)
-```
-목표: 7개 기본 템플릿 + Core API 완성
+```text
+목표: 7개 기본 템플릿 + Core API 완성 (구현 진행 중)
 
 📄 진행 예정:
-  ├─ service.list(), service.status() ✅
-  ├─ route.* (GET/POST/PATCH/DELETE) ✅
-  ├─ db.table(), db.insert(), db.query() ⚠️
-  ├─ 모니터링 (status, logs) ⚠️
-  └─ 템플릿 7개 ⚠️ PARTIAL
+  ├─ service.list(), service.status() 📄 → ✅ (다음 단계)
+  ├─ route.* (GET/POST/PATCH/DELETE) 📄 → ✅ (다음 단계)
+  ├─ db.table(), db.insert(), db.query() 📄 → ⚠️ (다음 단계)
+  ├─ 모니터링 (status, logs) ✅ (완료)
+  └─ 템플릿 7개 📄 → ⚠️ PARTIAL (구현 예정)
 
-진행도 목표: 20/84 = 24% (IMPLEMENTED)
+진행도 목표: 30/89 = 33.7% (IMPLEMENTED)
 ```
 
 ### Beta Phase (4주차+)

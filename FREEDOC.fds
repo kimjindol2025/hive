@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "Phase 3-A 완료: E2E 시연 성공 (Boilerplate + 포트 동적 할당)"
-  progress: "STEP-015 완료 (E2E 5단계 전부 검증 완료), Phase 3-B 진행 예정"
+  current: "Phase 3-A E2E 시연 완료, Phase 3-B 진행 예정"
+  progress: "STEP-015 완료 (Boilerplate E2E 스크립트 작성 및 시연 완료), 대시보드 PM2 의존성 제거 및 포트 레지스트리 통합"
 }
 
 FIXED {
@@ -20,8 +20,8 @@ FAILURE {
 }
 
 NEXT {
-  step: "Phase 3-B: 모니터링 시스템 + 대시보드"
-  task: "헬스체크 통합 (curl 기반), PM2 없이 직접 프로세스 관리, 실시간 모니터링 메트릭 수집"
+  step: "Phase 3-B (권장): 대시보드 Web UI 개선"
+  task: "PM2 의존성 제거, 포트 레지스트리 통합, UI 개선"
   target_date: "2026-05-31"
   blockers: "PM2 설치 문제 우회 (bash 기반 모니터링으로 대체 예정)"
 }
@@ -64,7 +64,7 @@ NEXT {
 
 ## 다음 단계
 
-### Phase 3: 첫 앱(demo-app) 배포 E2E 시연 (2026-05-31 목표)
+### Phase 3-A: 첫 앱(demo-app) 배포 E2E 시연 완료 (2026-05-31 목표)
 
 ```
 ✅ STEP-001~005: 명세 및 설계 완료

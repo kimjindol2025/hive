@@ -52,8 +52,8 @@
     "STEP-004": "✅ SPEC-006 최종 검수 및 승인 — MUST-1~5, SHOULD-1~3, FUTURE-1~3 분류",
     "STEP-005": "✅ Capability Matrix 재정렬 — 4-stage × 7-category × 5-field 완성",
     "STEP-006": "✅ Alpha Runtime Architecture — 6개 섹션 (Directory/Port/DB/Isolation/PM2/Lifecycle)",
-    "STEP-007": "✅ service.create() MVP 구현 완료",
-    "STEP-008": "✅ port.allocate() 구현 완료",
+    "STEP-007": "✅ Service Create 구현 완료",
+    "STEP-008": "✅ Port Allocation 구현 완료",
     "STEP-009": "✅ PM2 Integration 구현 완료",
     "STEP-010": "✅ Deploy Engine (5단계 상태 머신) 구현 완료",
     "STEP-010A": "✅ Deploy Dashboard (라우팅 패턴 수정 완료)",
@@ -69,8 +69,8 @@
       "items": [
         "✅ SPEC 완성 (모든 명세)",
         "✅ platform.fl 구현 (STEP-007~013)",
-        "✅ Type A/B/C 템플릿 구현 및 Boilerplate generator 완성 (STEP-014 라우팅 문제 해결 포함, STEP-015 E2E 스크립트 작성 완료)",
-        "⏳ Phase 3-B: 프로세스 관리 및 모니터링 완성"
+        "✅ Type A/B/C 템플릿 구현 및 Boilerplate generator 완성 (STEP-014 라우팅 문제 해결 포함, STEP-015 E2E 스크립트 작성 및 E2E 시연 완료)",
+        "⏳ Phase 3-B: 대시보드 Web UI 개선"
       ]
     },
     "Alpha Phase 2": {

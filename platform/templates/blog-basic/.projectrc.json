@@ -1,0 +1,28 @@
+{
+  "name": "blog-basic",
+  "version": "0.1.0",
+  "language": "FreeLang v11",
+  "status": "todo",
+  "description": "Hive Platform blog-basic template — Posts aggregate with Event Sourcing",
+  "template": true,
+  "entry": "app/server.fl",
+  "ports": [],
+  "db": "sqlite",
+  "dependencies": [
+    "/home/kimjin/kim/Desktop/kim/akl/akl-lib/req.fl",
+    "/home/kimjin/kim/Desktop/kim/akl/akl-lib/html-escape.fl"
+  ],
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash test.sh"
+  },
+  "features": {
+    "posts": {
+      "create": "POST /posts",
+      "list": "GET /posts",
+      "detail": "GET /posts/:slug",
+      "publish": "POST /posts/:id/publish",
+      "archive": "POST /posts/:id/archive"
+    }
+  }
+}
