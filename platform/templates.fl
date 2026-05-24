@@ -1,0 +1,192 @@
+;; ============================================================
+;; Template System: Type A (Fullstack), Type B (API), Type C (Agent)
+;; ============================================================
+
+;; ==================== TYPE A: FULLSTACK ====================
+
+(defn template-type-a [app-name description port]
+  "Fullstack (Server + UI) 보일러플레이트
+
+   생성: app/server.fl (HTML + API 통합)"
+
+  (let [content (str
+";;; " app-name " — Fullstack 서버 (포트 " port ")
+;;; " description "
+
+;; ==================== 핸들러 ====================
+
+(defn handle-index [req]
+  \"GET / — 메인 페이지\"
+  (server-html
+    \"<!DOCTYPE html>
+<html lang='ko'>
+<head>
+  <meta charset='utf-8'>
+  <title>" app-name "</title>
+  <style>
+    body { font-family: sans-serif; margin: 0; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+    h1 { color: #333; }
+    button { padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    button:hover { background: #0056b3; }
+  </style>
+</head>
+<body>
+  <div class='container'>
+    <h1>✅ " app-name " Running</h1>
+    <p>" description "</p>
+    <button onclick='loadData()'>📊 Load Data</button>
+    <div id='result'></div>
+  </div>
+  <script>
+    function loadData() {
+      fetch('/api/status')
+        .then(r => r.json())
+        .then(d => {
+          document.getElementById('result').innerHTML =
+            '<pre>' + JSON.stringify(d, null, 2) + '</pre>';
+        })
+        .catch(e => alert('Error: ' + e));
+    }
+  </script>
+</body>
+</html>\")))
+
+(defn handle-api-status [req]
+  \"GET /api/status — API 응답\"
+  (server-json {
+    \"app\" \"" app-name "\"
+    \"status\" \"running\"
+    \"port\" " port "
+    \"timestamp\" (now-ms)
+  }))
+
+;; ==================== 라우팅 ====================
+
+(server_get \"/\" (fn [req] (handle-index req)))
+(server_get \"/api/status\" (fn [req] (handle-api-status req)))
+
+;; ==================== 시작 ====================
+
+(print \"🚀 " app-name " on port " port "\")
+(server-start " port ")")])
+    content))
+
+;; ==================== TYPE B: BACKEND API ====================
+
+(defn template-type-b [app-name description port]
+  "Backend API Only 보일러플레이트
+
+   생성: app/server.fl (API 라우팅만)"
+
+  (let [content (str
+";;; " app-name " — Backend API (포트 " port ")
+;;; " description "
+
+;; ==================== 핸들러 ====================
+
+(defn handle-api-list [req]
+  \"GET /api/items — 목록 조회\"
+  (server-json {
+    \"items\" []
+    \"count\" 0
+  }))
+
+(defn handle-api-create [req]
+  \"POST /api/items — 항목 생성\"
+  (let [body (get req \"body\")
+        name (get body \"name\")]
+    (if (nil? name)
+      (server-status 400 \"name required\")
+      (server-json {
+        \"id\" 1
+        \"name\" name
+        \"created_at\" (now-ms)
+      }))))
+
+(defn handle-api-get [req]
+  \"GET /api/items/:id — 항목 조회\"
+  (let [params (get req \"params\")
+        id (get params \"id\")]
+    (server-json {
+      \"id\" id
+      \"name\" \"item_name\"
+    })))
+
+;; ==================== 라우팅 ====================
+
+(server_get \"/api/items\" (fn [req] (handle-api-list req)))
+(server_post \"/api/items\" (fn [req] (handle-api-create req)))
+(server_get \"/api/items/:id\" (fn [req] (handle-api-get req)))
+
+;; ==================== 시작 ====================
+
+(print \"🚀 " app-name " on port " port "\")
+(server-start " port ")")])
+    content))
+
+;; ==================== TYPE C: AI AGENT ====================
+
+(defn template-type-c [app-name description port]
+  "AI Agent (Background Task) 보일러플레이트
+
+   생성: app/server.fl (에이전트 루프)"
+
+  (let [content (str
+";;; " app-name " — AI Agent (포트 " port ")
+;;; " description "
+
+;; ==================== 에이전트 설정 ====================
+
+(define AGENT-STATE {
+  \"name\" \"" app-name "\"
+  \"status\" \"idle\"
+  \"tasks_completed\" 0
+  \"last_run\" nil
+})
+
+;; ==================== 작업 핸들러 ====================
+
+(defn handle-task [task]
+  \"작업 실행\"
+  (print \"[Task] Processing: \" (get task \"id\"))
+  (sleep 1000)
+  {:id (get task \"id\") :result \"completed\"})
+
+;; ==================== 에이전트 루프 ====================
+
+(defn agent-loop []
+  \"무한 루프: 작업 폴링 → 실행 → 대기\"
+  (loop []
+    (do
+      (print \"[Agent] Checking for tasks...\")
+      (sleep 5000)
+      (recur))))
+
+;; ==================== HTTP 헬스 체크 ====================
+
+(defn handle-health [req]
+  (server-json {
+    \"agent\" \"" app-name "\"
+    \"status\" \"running\"
+    \"timestamp\" (now-ms)
+  }))
+
+(server_get \"/health\" (fn [req] (handle-health req)))
+
+;; ==================== 시작 ====================
+
+(print \"🚀 " app-name " (Agent) on port " port "\")
+(agent-loop)  ;; 에이전트 시작
+(server-start " port ")")])
+    content))
+
+;; ==================== 내보내기 ====================
+
+(define exports {
+  "template-type-a" template-type-a
+  "template-type-b" template-type-b
+  "template-type-c" template-type-c
+})
+
+(print "✅ templates.fl loaded")
