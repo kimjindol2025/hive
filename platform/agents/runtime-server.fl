@@ -1,0 +1,250 @@
+;; ============================================================
+;; STEP-016-1: Agent Runtime Server (포트 40300)
+;; 목표: AI 에이전트가 프롬프트를 받아 자동 실행하는 기본 환경
+;; 기능: Prompt 수신 → Task 분해 → 순차 실행 → 결과 반환
+;; ============================================================
+
+;; Agent Runs 저장소 (STORE에서 agent-runs 관리)
+(define AGENT-RUNS (atom {}))
+
+;; 유틸 함수
+(defn get-agent-runs [] (get (deref AGENT-RUNS) "runs"))
+(defn put-agent-runs [runs] (swap! AGENT-RUNS (fn [s] (assoc s "runs" runs))))
+
+;; Simple ID generation (STEP-016-1 simplified version)
+(define COUNTER (atom 0))
+
+(defn next-id []
+  (do
+    (swap! COUNTER (fn [$c] (+ $c 1)))
+    (deref COUNTER)))
+
+(defn generate-run-id []
+  (str "agent-run-" (next-id)))
+
+;; ==================== AGENT RUN LIFECYCLE ====================
+
+(defn create-agent-run [$prompt $context $constraints]
+  "Create a new agent run with unique ID"
+  (let [$run-id (generate-run-id)
+        $run {
+          "id" $run-id
+          "status" "accepted"
+          "prompt" $prompt
+          "context" $context
+          "constraints" $constraints
+          "created_at" "2026-05-25T00:00:00Z"
+          "started_at" nil
+          "completed_at" nil
+          "tasks" []
+          "result" nil
+        }
+        $runs (or (get-agent-runs) [])
+        $updated-runs (push $runs $run)]
+    (do
+      (put-agent-runs $updated-runs)
+      $run)))
+
+(defn get-agent-run [$run-id]
+  "Get agent run by ID"
+  (let [$runs (or (get-agent-runs) [])]
+    (first (filter (fn [$r] (= (get $r "id") $run-id)) $runs))))
+
+(defn update-agent-run [$run-id $updates]
+  "Update agent run with new data"
+  (let [$runs (or (get-agent-runs) [])
+        $updated (map (fn [$r]
+          (if (= (get $r "id") $run-id)
+            (do (assoc $r "updated_at" "2026-05-25T00:00:00Z"))
+            $r))
+          $runs)]
+    (put-agent-runs $updated)))
+
+;; ==================== TASK DECOMPOSITION ====================
+
+(defn decompose-prompt [$prompt $context]
+  "Parse prompt and break into tasks"
+  (let [$type (get $prompt "type")
+        $count (or (get $context "count") 1)
+        $template (or (get $context "template") "blog-basic")]
+    (cond
+      [(= $type "service_creation")
+       ;; Create task list: [t1, t2, t3, ...]
+       (cond
+         [(= $count 1) [{
+           "id" "t1"
+           "action" "service.create"
+           "params" {
+             "name" "service-1"
+             "template" $template
+           }
+         }]]
+         [(= $count 2) [{
+           "id" "t1"
+           "action" "service.create"
+           "params" {
+             "name" "service-1"
+             "template" $template
+           }
+         } {
+           "id" "t2"
+           "action" "service.create"
+           "params" {
+             "name" "service-2"
+             "template" $template
+           }
+         }]]
+         [(= $count 3) [{
+           "id" "t1"
+           "action" "service.create"
+           "params" {
+             "name" "service-1"
+             "template" $template
+           }
+         } {
+           "id" "t2"
+           "action" "service.create"
+           "params" {
+             "name" "service-2"
+             "template" $template
+           }
+         } {
+           "id" "t3"
+           "action" "service.create"
+           "params" {
+             "name" "service-3"
+             "template" $template
+           }
+         }]]
+         [true []])]
+      [(= $type "deployment")
+       [{
+         "id" "t1"
+         "action" "deploy"
+         "params" (get $context "deploy_params")
+       }]]
+      [true []] ;; Unknown type = empty task list
+    )))
+
+;; ==================== TASK EXECUTION ====================
+
+(defn execute-task [$task]
+  "Execute single task (simplified for STEP-016-1)"
+  (let [$action (get $task "action")
+        $params (get $task "params")]
+    (cond
+      [(= $action "service.create")
+       (let [$name (get $params "name")]
+         {
+           "status" "completed"
+           "action" $action
+           "result" {
+             "message" (str "Service " $name " created (MOCK)")
+             "port" 40301
+           }
+         })]
+      [(= $action "deployment")
+       {
+         "status" "completed"
+         "action" $action
+         "result" { "message" "Deployment completed (MOCK)" }
+       }]
+      [true {
+        "status" "failed"
+        "action" $action
+        "error" "Unknown action"
+      }]
+    )))
+
+(defn execute-all-tasks [$tasks]
+  "Execute all tasks sequentially"
+  (reduce (fn [$results $task]
+    (push $results (execute-task $task)))
+    []
+    $tasks))
+
+;; ==================== HANDLERS ====================
+
+(defn handle-agent-run [$req]
+  "POST /api/agents/run — Create and execute agent run"
+  (let [$body (get $req "body")
+        $type (get $body "type")
+        $prompt (get $body "prompt")
+        $context (get $body "context")
+        $constraints (get $body "constraints")
+        $run (create-agent-run $body $context $constraints)
+        $run-id (get $run "id")
+        $tasks (decompose-prompt $body $context)
+        $results (execute-all-tasks $tasks)]
+    (do
+      ;; Update run with execution results
+      (update-agent-run $run-id {
+        "status" "completed"
+        "started_at" "2026-05-25T00:00:00Z"
+        "completed_at" "2026-05-25T00:00:00Z"
+        "tasks" $results
+        "result" {
+          "total_tasks" (length $results)
+          "completed_tasks" (length (filter (fn [$r] (= (get $r "status") "completed")) $results))
+          "failed_tasks" (length (filter (fn [$r] (= (get $r "status") "failed")) $results))
+        }
+      })
+      (server-json {
+        "agent_run_id" $run-id
+        "status" "completed"
+        "tasks" $results
+        "result" (get (get-agent-run $run-id) "result")
+      }))))
+
+(defn handle-agent-status [$req]
+  "GET /api/agents/run/:run_id — Get agent run status"
+  (let [$run-id (get (get $req "params") "run_id")
+        $run (get-agent-run $run-id)]
+    (if (nil? $run)
+      (server-status 404 "Agent run not found")
+      (server-json {
+        "agent_run_id" $run-id
+        "status" (get $run "status")
+        "created_at" (get $run "created_at")
+        "started_at" (get $run "started_at")
+        "completed_at" (get $run "completed_at")
+        "tasks" (get $run "tasks")
+        "result" (get $run "result")
+      }))))
+
+(defn handle-agent-list [$req]
+  "GET /api/agents/history — List all agent runs"
+  (let [$limit (or (get (get $req "query") "limit") 50)
+        $offset (or (get (get $req "query") "offset") 0)
+        $all-runs (or (get-agent-runs) [])
+        $page (take (parse-int $limit) (drop (parse-int $offset) $all-runs))]
+    (server-json {
+      "total" (length $all-runs)
+      "limit" (parse-int $limit)
+      "offset" (parse-int $offset)
+      "items" $page
+    })))
+
+(defn handle-health [$req]
+  "GET /health — Health check"
+  (server-json {
+    "status" "healthy"
+    "service" "agent-runtime"
+    "port" 40300
+    "timestamp" "2026-05-25T00:00:00Z"
+  }))
+
+;; ==================== ROUTES ====================
+
+(server-post "/api/agents/run" "handle-agent-run")
+(server-get "/api/agents/run/:run_id" "handle-agent-status")
+(server-get "/api/agents/history" "handle-agent-list")
+(server-get "/health" "handle-health")
+
+;; ==================== STARTUP ====================
+
+(do
+  ;; Initialize empty agent runs
+  (put-agent-runs [])
+  (println "Agent Runtime Server initialized (STEP-016-1)")
+  (server-start 40300))

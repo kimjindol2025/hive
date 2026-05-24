@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-016: Agent Runtime Design 완료 (4계층 아키텍처 + 6개 CT 명세)"
-  progress: "Foundation Layer (STEP-007~015) 완료 ✅. STEP-016 설계 명세 작성 완료 (8.5/10). 다음: STEP-016-1 Runtime Server 구현 (포트 40300, POST /api/agents/run)"
+  current: "STEP-016-1: Agent Runtime MVP 완료 (포트 40300, 6.5/10 신뢰도)"
+  progress: "Foundation Layer (STEP-007~015) 완료 ✅. STEP-016-1 구현 완료: runtime-server.fl(251줄), E2E 테스트(CT-3 PASS). 문제: 응답 형식 미완성, 하드코딩된 분해. 다음: STEP-016-2 (응답 수정 + 일반화 + 실제 service.create 연결)"
 }
 
 FIXED {
