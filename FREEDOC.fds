@@ -1,9 +1,9 @@
 version: 2
 
 POSITION {
-  status: in_progress
-  current: "STEP-011 구현 완료: Persistence Layer (append-only event log)"
-  progress: "STEP-007~011 완료. STEP-011: apply-event + replay-from-log 구현, file-append 기반 JSONL 저장. HTTP 서버 시작 메커니즘 확인 필요. 신뢰도 8.0/10"
+  status: done
+  current: "STEP-011 완성: Persistence Layer (append-only event log + E2E 100% PASS)"
+  progress: "STEP-007~011 완료 ✅. STEP-011: apply-event + replay-from-log + atom-based state 구현. server-get/server-post HTTP 라우팅. CT-1~6 모두 PASS. 특히 CT-5 (재시작 후 상태 일치) 핵심 해결. 신뢰도 9.0/10"
 }
 
 FIXED {
@@ -20,9 +20,9 @@ FAILURE {
 }
 
 NEXT {
-  step: "Phase 4-4 (필수): 내구성 검증"
-  task: "반복성 테스트 (10회 이상), 재부팅 내구성, 로그 격리, 장시간 안정성"
-  target_date: "2026-05-31"
+  step: "Phase 4-5 (선택): SQLite 영속성 또는 Phase 5 (멀티테넌트 격리)"
+  task: "JSONL에서 SQLite로 마이그레이션 (선택), 또는 STEP-012 (테넌트 격리) 진행"
+  target_date: "2026-06-07"
   blockers: "none"
 }
 
