@@ -52,11 +52,14 @@
       })))
 
 (defn deploy-logs []
-  "배포 로그 조회"
+  "배포 로그 조회 (배열 반환)"
   (try
-    (shell "tail -20 /tmp/hive-e2e-demo-*.log 2>/dev/null || echo 'No logs'")
+    (let [$out (shell-exec-stdout "tail -20 /tmp/hive-*.log 2>/dev/null || echo ''")]
+      (if (empty? $out)
+        []
+        (split $out "\n")))
     (catch [e]
-      (str "Error: " e))))
+      [])))
 
 ;; ==================== API HANDLERS ====================
 
@@ -74,10 +77,10 @@
 
 (defn handle-api-logs [req]
   (try
-    (let [logs (deploy-logs)]
+    (let [$logs (deploy-logs)]
       (server-json {
-        "logs" logs
-        "count" (length logs)
+        "logs" $logs
+        "count" (length $logs)
         "timestamp" (now-ms)
       }))
     (catch [e]
@@ -116,8 +119,15 @@
     .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
     .card-title { font-size: 12px; color: #999; text-transform: uppercase; margin-bottom: 10px; }
     .card-value { font-size: 32px; font-weight: 700; }
+    .card-value-running { color: #28a745; }
+    .card-value-unhealthy { color: #dc3545; }
     .section { background: white; padding: 30px; border-radius: 8px; margin-bottom: 30px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
     .section-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
+    .services-content { margin-top: 20px; }
+    .logs-view { background: #f5f5f5; padding: 15px; border-radius: 4px; font-family: monospace; font-size: 12px; max-height: 300px; overflow-y: auto; }
+    .log-entry { padding: 4px 0; border-bottom: 1px solid #eee; }
+    .log-empty { color: #999; }
+    .error-msg { color: red; }
     table { width: 100%; border-collapse: collapse; }
     th { background: #f8f8f8; padding: 12px; text-align: left; font-weight: 600; border-bottom: 2px solid #e0e0e0; }
     td { padding: 12px; border-bottom: 1px solid #f0f0f0; }
@@ -125,6 +135,7 @@
     .status-running { background: #d4edda; color: #155724; }
     .status-stopped { background: #f8d7da; color: #721c24; }
     .refresh-btn { padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    .refresh-btn:hover { background: #0056b3; }
   </style>
 </head>
 <body>
@@ -141,23 +152,23 @@
       </div>
       <div class=\"card\">
         <div class=\"card-title\">Running</div>
-        <div class=\"card-value\" id=\"running\" style=\"color: #28a745;\">0</div>
+        <div class=\"card-value card-value-running\" id=\"running\">0</div>
       </div>
       <div class=\"card\">
         <div class=\"card-title\">Unhealthy</div>
-        <div class=\"card-value\" id=\"unhealthy\" style=\"color: #dc3545;\">0</div>
+        <div class=\"card-value card-value-unhealthy\" id=\"unhealthy\">0</div>
       </div>
     </div>
 
     <div class=\"section\">
       <h2 class=\"section-title\">📋 Services</h2>
-      <button class=\"refresh-btn\" onclick=\"loadData()\">🔄 Refresh</button>
-      <div id=\"services-table\" style=\"margin-top: 20px;\">Loading...</div>
+      <button class=\"refresh-btn\" id=\"refresh-btn\">🔄 Refresh</button>
+      <div id=\"services-table\" class=\"services-content\">Loading...</div>
     </div>
 
     <div class=\"section\">
       <h2 class=\"section-title\">📝 Deployment Logs</h2>
-      <div id=\"logs-view\" style=\"background: #f5f5f5; padding: 15px; border-radius: 4px; font-family: monospace; font-size: 12px; max-height: 300px; overflow-y: auto;\">Loading...</div>
+      <div id=\"logs-view\" class=\"logs-view\">Loading...</div>
     </div>
   </div>
 
@@ -171,7 +182,7 @@
         updateDashboard(statusData, logsData);
       } catch (err) {
         console.error('Error:', err);
-        document.getElementById('services-table').innerHTML = '<div style=\"color: red;\">Error loading data</div>';
+        document.getElementById('services-table').innerHTML = '<div class=\"error-msg\">Error loading data</div>';
       }
     }
 
@@ -183,24 +194,30 @@
 
       document.getElementById('total').textContent = total;
       document.getElementById('running').textContent = running;
+      document.getElementById('unhealthy').textContent = total - running;
 
-      let html = '<table><thead><tr><th>Service</th><th>Status</th><th>Port</th></tr></thead><tbody>';
+      let html = '<table><thead><tr><th>Service</th><th>Status</th><th>PID</th></tr></thead><tbody>';
       serviceList.forEach(([name, info]) => {
         const cls = info.status === 'running' ? 'status-running' : 'status-stopped';
         const txt = info.status === 'running' ? '🟢 Running' : '🔴 Stopped';
-        html += '<tr><td><strong>' + name + '</strong></td><td><span class=\"status-badge ' + cls + '\">' + txt + '</span></td><td>' + (info.port || '-') + '</td></tr>';
+        html += '<tr><td><strong>' + name + '</strong></td><td><span class=\"status-badge ' + cls + '\">' + txt + '</span></td><td>' + (info.pid || '-') + '</td></tr>';
       });
       html += '</tbody></table>';
       document.getElementById('services-table').innerHTML = html;
 
       const logs = logsData.logs || [];
       let logsHtml = '';
-      logs.slice(0, 50).forEach(log => {
-        logsHtml += '<div style=\"padding: 4px 0; border-bottom: 1px solid #eee;\">' + (log || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-      });
-      document.getElementById('logs-view').innerHTML = logsHtml || '<div style=\"color: #999;\">No logs</div>';
+      if (logs.length === 0) {
+        logsHtml = '<div class=\"log-empty\">No logs</div>';
+      } else {
+        logs.slice(0, 50).forEach(log => {
+          logsHtml += '<div class=\"log-entry\">' + (log || '').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+        });
+      }
+      document.getElementById('logs-view').innerHTML = logsHtml;
     }
 
+    document.getElementById('refresh-btn').addEventListener('click', loadData);
     loadData();
     setInterval(loadData, 10000);
   </script>
