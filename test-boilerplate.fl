@@ -1,0 +1,46 @@
+;; ============================================================
+;; Test: Boilerplate Generator E2E
+;; ============================================================
+
+(load "platform/boilerplate.fl")
+(load "platform/templates.fl")
+
+(print "═══════════════════════════════════════════════════════")
+(print "🧪 BOILERPLATE GENERATOR TEST - DEMO-APP")
+(print "═══════════════════════════════════════════════════════")
+(print "")
+
+;; Test 1: Port Allocation
+(print "📍 Test 1: Port Allocation")
+(let [port (boilerplate-next-port)]
+  (print (str "  Next available port: " port))
+  (if (and (>= port 40200) (<= port 40999))
+    (print "  ✅ PASS: Port in valid range")
+    (print "  ❌ FAIL: Port out of range")))
+
+(print "")
+
+;; Test 2: Full Boilerplate Generation (Type A)
+(print "📍 Test 2: Boilerplate Generation (Type A)")
+(try
+  (let [result (boilerplate-generate "demo-app" "Demo Application (Fullstack)" "A")]
+    (print (str "  Status: " (get result "status")))
+    (print (str "  Name: " (get result "name")))
+    (print (str "  Port: " (get result "port")))
+    (print (str "  Path: " (get result "path")))
+    (print (str "  Type: " (get result "type")))
+    (print "  Next steps:")
+    (let [steps (get result "next_steps")]
+      (loop [idx 0]
+        (if (< idx (length steps))
+          (do
+            (print (str "    " (+ idx 1) ". " (nth steps idx)))
+            (recur (+ idx 1)))))))
+  (catch [e]
+    (print (str "  ❌ FAIL: " (get e "error")))
+    (print (str "  Message: " (get e "message")))))
+
+(print "")
+(print "═══════════════════════════════════════════════════════")
+(print "✅ TEST COMPLETE")
+(print "═══════════════════════════════════════════════════════")

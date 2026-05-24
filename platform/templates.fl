@@ -50,7 +50,7 @@
     }
   </script>
 </body>
-</html>\")))
+</html>\"))
 
 (defn handle-api-status [req]
   \"GET /api/status — API 응답\"
@@ -69,7 +69,8 @@
 ;; ==================== 시작 ====================
 
 (print \"🚀 " app-name " on port " port "\")
-(server-start " port ")")])
+(server-start " port ")"
+    )]
     content))
 
 ;; ==================== TYPE B: BACKEND API ====================
@@ -122,7 +123,8 @@
 ;; ==================== 시작 ====================
 
 (print \"🚀 " app-name " on port " port "\")
-(server-start " port ")")])
+(server-start " port ")"
+    )]
     content))
 
 ;; ==================== TYPE C: AI AGENT ====================
@@ -178,7 +180,8 @@
 
 (print \"🚀 " app-name " (Agent) on port " port "\")
 (agent-loop)  ;; 에이전트 시작
-(server-start " port ")")])
+(server-start " port ")"
+    )]
     content))
 
 ;; ==================== 내보내기 ====================

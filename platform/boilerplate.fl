@@ -1,0 +1,263 @@
+;; ============================================================
+;; Boilerplate Generator: 앱 자동 생성
+;; 입력: (service-create "demo-app" "A")
+;; 출력: /workspace/demo-app/ + 포트 + 설정 + git
+;; ============================================================
+
+(load "platform/templates.fl")
+(load "platform/port.fl")
+
+;; ==================== 상수 ====================
+
+(define WORKSPACE-BASE "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/workspace")
+(define PORT-MIN 40200)
+(define PORT-MAX 40999)
+
+;; ==================== 포트 할당 ====================
+
+(defn boilerplate-next-port []
+  "현재 점유 포트를 스캔하여 다음 가용 포트 반환
+
+   범위: 40200-40999
+   방법: pm2 list 파싱 후 점유되지 않은 첫 번호
+
+   반환: 포트 번호 또는 nil (범위 초과)"
+
+  (try
+    (let [pm2-output (shell "pm2 list --no-autorestart 2>/dev/null || echo ''")
+          lines (split pm2-output "\n")
+          used-ports (filter (fn [line]
+            (and (> (length (trim line)) 0)
+                 (str-starts-with? (trim line) "│")))
+            lines)
+          port-nums (map (fn [line]
+            (let [parts (str-split (trim line) "│")
+                  maybe-port (if (>= (length parts) 8)
+                    (nth parts 7)
+                    "")]
+              (try
+                (let [port-str (str-trim maybe-port)]
+                  (if (and (> (length port-str) 0)
+                           (every? (fn [c] (or (>= (str-code c) 48) (<= (str-code c) 57))) port-str))
+                    (str-to-number port-str)
+                    nil))
+                (catch [e] nil))))
+            used-ports)
+          valid-ports (filter (fn [p] (and (not (nil? p)) (>= p PORT-MIN) (<= p PORT-MAX))) port-nums)
+          sorted (sort (fn [a b] (< a b)) valid-ports)]
+
+      ;; 다음 가용 포트 찾기
+      (loop [current PORT-MIN
+             idx 0]
+        (if (>= current PORT-MAX)
+          nil
+          (if (and (< idx (length sorted)) (= current (nth sorted idx)))
+            (recur (+ current 1) (+ idx 1))
+            current))))
+
+    (catch [e]
+      ;; 오류 시 기본값: 40200
+      PORT-MIN)))
+
+;; ==================== 폴더 구조 ====================
+
+(defn boilerplate-create-dirs [service-name]
+  "워크스페이스 폴더 구조 생성
+
+   생성:
+   - /workspace/{service-name}/app/
+   - /workspace/{service-name}/docs/
+   - /workspace/{service-name}/db/
+
+   반환: {:status \"created\" :path \"/workspace/...\"}"
+
+  (try
+    (let [path (str WORKSPACE-BASE "/" service-name)
+          app-dir (str path "/app")
+          docs-dir (str path "/docs")
+          db-dir (str path "/db")]
+
+      ;; 디렉토리 생성
+      (shell (str "mkdir -p " path))
+      (shell (str "mkdir -p " app-dir))
+      (shell (str "mkdir -p " docs-dir))
+      (shell (str "mkdir -p " db-dir))
+
+      {:status "created" :path path})
+
+    (catch [e]
+      (throw {:error "BOILERPLATE_CREATE_DIRS_FAILED" :message (str e)}))))
+
+;; ==================== .projectrc.json ====================
+
+(defn boilerplate-create-projectrc [service-name port description]
+  "프로젝트 설정 파일 생성
+
+   필드: name, version, language, port, status, description
+
+   반환: JSON 문자열"
+
+  (let [config {
+         "name" service-name
+         "version" "1.0.0"
+         "language" "FreeLang v11"
+         "port" port
+         "status" "created"
+         "description" description
+        }]
+    (json-stringify config)))
+
+;; ==================== FREEDOC.fds ====================
+
+(defn boilerplate-create-freedoc [service-name port]
+  "FREEDOC.fds 초기화
+
+   블록: POSITION, FIXED
+
+   반환: 문자열"
+
+  (str
+"version: 2
+
+POSITION {
+  status: todo
+  current: \"프로젝트 초기화 완료\"
+}
+
+FIXED {
+  port: " port "
+  stack: freelang_v11
+  entry: app/server.fl
+  db: sqlite
+  description: \"" service-name " - Hive Application\"
+}
+
+NEXT {
+  task: \"비즈니스 로직 구현\"
+}
+"))
+
+;; ==================== app/server.fl ====================
+
+(defn boilerplate-create-server [service-name port type]
+  "app/server.fl 생성
+
+   Type: \"A\" (Fullstack), \"B\" (API), \"C\" (Agent)
+
+   반환: 파일 내용 (문자열)"
+
+  (cond
+    [(= type "A") (template-type-a service-name (str service-name " Application") port)]
+    [(= type "B") (template-type-b service-name (str service-name " Backend API") port)]
+    [(= type "C") (template-type-c service-name (str service-name " Agent") port)]
+    [true (throw {:error "BOILERPLATE_INVALID_TYPE" :type type})]))
+
+;; ==================== Git 초기화 ====================
+
+(defn boilerplate-init-git [path service-name]
+  "Git 초기화 및 첫 커밋
+
+   명령어:
+   - git init
+   - git config user.name / user.email
+   - git add .
+   - git commit -m \"Initial commit\"
+
+   반환: {:status \"initialized\"}"
+
+  (try
+    (shell (str "cd " path " && git init"))
+    (shell (str "cd " path " && git config user.name 'Hive Bot'"))
+    (shell (str "cd " path " && git config user.email 'bot@hive.local'"))
+    (shell (str "cd " path " && git add ."))
+    (shell (str "cd " path " && git commit -m 'Initial commit'"))
+
+    {:status "initialized"}
+
+    (catch [e]
+      (throw {:error "BOILERPLATE_GIT_FAILED" :message (str e)}))))
+
+;; ==================== 통합 함수 ====================
+
+(defn boilerplate-generate [service-name description type]
+  "완전한 보일러플레이트 생성
+
+   입력:
+   - service-name: 앱 이름
+   - description: 설명
+   - type: \"A\"|\"B\"|\"C\"
+
+   프로세스:
+   1. 포트 할당
+   2. 폴더 생성
+   3. .projectrc.json 작성
+   4. FREEDOC.fds 작성
+   5. app/server.fl 작성
+   6. Git 초기화
+
+   반환: 성공 정보 맵
+
+   오류 시: 자동 롤백 (rm -rf)"
+
+  (try
+    ;; 1. 포트 할당
+    (let [port (boilerplate-next-port)]
+      (if (nil? port)
+        (throw {:error "BOILERPLATE_NO_PORTS_AVAILABLE"})
+
+        (let [workspace-path (str WORKSPACE-BASE "/" service-name)]
+          ;; 2. 폴더 생성
+          (boilerplate-create-dirs service-name)
+
+          (try
+            ;; 3. .projectrc.json
+            (let [projectrc (boilerplate-create-projectrc service-name port description)]
+              (file-write (str workspace-path "/.projectrc.json") projectrc))
+
+            ;; 4. FREEDOC.fds
+            (let [freedoc (boilerplate-create-freedoc service-name port)]
+              (file-write (str workspace-path "/FREEDOC.fds") freedoc))
+
+            ;; 5. app/server.fl
+            (let [server-fl (boilerplate-create-server service-name port type)]
+              (file-write (str workspace-path "/app/server.fl") server-fl))
+
+            ;; 6. Git 초기화
+            (boilerplate-init-git workspace-path service-name)
+
+            ;; 성공
+            {
+              "status" "created"
+              "name" service-name
+              "port" port
+              "path" workspace-path
+              "type" type
+              "timestamp" (now-ms)
+              "next_steps" [
+                "비즈니스 로직 구현 (app/server.fl 편집)"
+                (str "pm2 start " workspace-path "/app/server.fl --name " service-name)
+                (str "curl http://localhost:" port "/health")
+              ]
+            }
+
+            (catch [e]
+              ;; 롤백: 폴더 삭제
+              (shell (str "rm -rf " workspace-path))
+              (throw {:error "BOILERPLATE_GENERATE_FAILED" :message (str e)}))))))
+
+    (catch [e]
+      (throw e))))
+
+;; ==================== 내보내기 ====================
+
+(define exports {
+  "boilerplate-next-port" boilerplate-next-port
+  "boilerplate-create-dirs" boilerplate-create-dirs
+  "boilerplate-create-projectrc" boilerplate-create-projectrc
+  "boilerplate-create-freedoc" boilerplate-create-freedoc
+  "boilerplate-create-server" boilerplate-create-server
+  "boilerplate-init-git" boilerplate-init-git
+  "boilerplate-generate" boilerplate-generate
+})
+
+(print "✅ boilerplate.fl loaded")
