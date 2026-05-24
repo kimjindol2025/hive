@@ -5,31 +5,46 @@
 
 (load "platform/health.fl")
 
-;; PM2 제거: 간단한 기본값 반환 (Hive E2E 데모용)
-(defn pm2-status []
-  "Hive Boilerplate E2E 상태 반환"
+;; PID 파일 기반 실제 서비스 상태 조회
+(defn hive-service-status []
+  "PID 파일 스캔으로 실행 중인 서비스 목록 반환"
   (try
-    {
-      "hive-e2e-demo" {
-        "status" "running"
-        "port" 40201
-        "type" "boilerplate"
-      }
-    }
+    (let [$pids (shell-exec-stdout "ls /tmp/hive-*.pid 2>/dev/null | xargs -I {} basename {} .pid | sed 's/^hive-//' || echo ''")]
+      (if (empty? $pids)
+        {}
+        (let [$services (split $pids "\n")]
+          (reduce (fn [$acc $svc]
+                    (if (empty? $svc)
+                      $acc
+                      (let [$pid-file (str "/tmp/hive-" $svc ".pid")
+                            $pid (try (int (str-trim (shell-exec-stdout (str "cat " $pid-file)))) 0)
+                            $alive (try (= 0 (shell-exec "kill -0 " $pid " 2>/dev/null; echo $?")) false)]
+                        (assoc $acc $svc {
+                          "status" (if $alive "running" "stopped")
+                          "pid" $pid
+                          "type" "hive-service"
+                        }))))
+                  {}
+                  $services))))
     (catch [e]
       (do
         (println "⚠️ 서비스 조회 실패: " e)
         {}))))
 
 (defn health-report []
-  "헬스 체크 보고서 (간단 버전)"
+  "시스템 + 서비스 헬스 체크 보고서"
   (try
-    {
-      "overall_status" "healthy"
-      "services_checked" 1
-      "healthy_count" 1
-      "unhealthy_count" 0
-    }
+    (let [$services (hive-service-status)
+          $system (health-check-system)
+          $total (length (keys $services))
+          $running (count (filter (fn [[n s]] (= (get s "status") "running")) (into [] $services)))]
+      {
+        "overall_status" (get $system "status" "unknown")
+        "services_checked" $total
+        "running_count" $running
+        "unhealthy_count" (- $total $running)
+        "system" $system
+      })
     (catch [e]
       {
         "overall_status" "unknown"
@@ -47,10 +62,10 @@
 
 (defn handle-api-status [req]
   (try
-    (let [pm2-status (pm2-status)
+    (let [services (hive-service-status)
           health (health-report)]
       (server-json {
-        "services" pm2-status
+        "services" services
         "health" health
         "timestamp" (now-ms)
       }))
@@ -67,6 +82,22 @@
       }))
     (catch [e]
       (server-json {:error "LOGS_FAILED" :message (str e)} 500))))
+
+(defn handle-api-events [req]
+  "최근 이벤트 조회 (?n=20)"
+  (try
+    (let [$n (or (get (get req "query") "n") "20")
+          $out (shell-exec-stdout (str "tail -" $n " /tmp/hive-events.log 2>/dev/null || echo ''"))
+          $lines (if (empty? $out) [] (split $out "\n"))
+          $events (map (fn [$line] (if (empty? $line) nil (try (json-parse $line) nil))) $lines)
+          $events (filter (fn [$e] (not (nil? $e))) $events)]
+      (server-json {
+        "events" $events
+        "count" (length $events)
+        "timestamp" (now-ms)
+      }))
+    (catch [e]
+      (server-json {:error "EVENTS_FAILED" :message (str e)} 500))))
 
 (defn handle-dashboard [req]
   (server-html
@@ -181,6 +212,7 @@
 (server_get "/" (fn [req] (handle-dashboard req)))
 (server_get "/api/status" (fn [req] (handle-api-status req)))
 (server_get "/api/logs" (fn [req] (handle-api-logs req)))
+(server_get "/api/events" (fn [req] (handle-api-events req)))
 
 ;; ==================== START ====================
 

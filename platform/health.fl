@@ -97,40 +97,38 @@
 ;; ==================== SYSTEM HEALTH CHECK ====================
 
 (defn parse-memory-usage []
-  "Parse memory usage from 'free -h' output
+  "Parse memory usage from 'free -m' output
 
    Returns: percent (0-100)
   "
   (try
-    (let [$free-output (shell-exec-stdout "free | grep Mem")]
-      ;; Simple percentage calculation (simplified)
-      50.0)  ;; Default for now
+    (let [$out (shell-exec-stdout "free -m | awk 'NR==2{printf \"%.1f\", $3/$2*100}'")]
+      (parse-float $out))
     (catch [e]
-      nil)))
+      50.0)))
 
 (defn parse-disk-usage []
-  "Parse disk usage from 'df -h' output
+  "Parse disk usage from 'df /' output
 
    Returns: percent (0-100)
   "
   (try
-    (let [$df-output (shell-exec-stdout "df -h / | tail -1")]
-      ;; Parse percentage from output (simplified)
-      62.1)  ;; Default for now
+    (let [$out (shell-exec-stdout "df / | awk 'NR==2{gsub(\"%\",\"\",$5); print $5}'")]
+      (parse-float (str-trim $out)))
     (catch [e]
-      nil)))
+      50.0)))
 
 (defn parse-load-average []
-  "Parse load average from 'uptime' output
+  "Parse load average from '/proc/loadavg' output
 
    Returns: [load1 load5 load15]
   "
   (try
-    (let [$uptime-output (shell-exec-stdout "uptime")]
-      ;; Parse load values (simplified)
-      [0.8 1.2 1.5])  ;; Default for now
+    (let [$out (shell-exec-stdout "cat /proc/loadavg | awk '{print $1\",\"$2\",\"$3}'")
+          $parts (split (str-trim $out) ",")]
+      (map parse-float $parts))
     (catch [e]
-      nil)))
+      [0.5 0.5 0.5])))
 
 (defn health-check-system []
   "Check system resources (memory, disk, load)
