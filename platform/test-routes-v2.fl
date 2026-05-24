@@ -1,0 +1,14 @@
+;; 테스트 v2: routes 맵 구조 변형
+
+;; 시도 1: 문자열 키 사용
+(define app {
+  "get" {
+    "/" (fn [req]
+      (print "Handler called!")
+      (server-html "<h1>✅ Works!</h1>"))
+  }
+})
+
+(print "App defined")
+(server-start 40252)
+(print "Server started")

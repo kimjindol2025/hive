@@ -1,0 +1,12 @@
+;; 테스트: routes 패턴 최소 버전
+
+(define routes {
+  :get {
+    "/" (fn [req]
+      (server-html "<h1>✅ Routes Working!</h1>"))
+  }
+})
+
+(print "Routes defined")
+(server-start 40252)
+(print "Server started on 40252")

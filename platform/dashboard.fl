@@ -9,30 +9,30 @@
 
 ;; ==================== API HANDLERS ====================
 
-(defn handle-api-status [$req]
+(defn handle-api-status [req]
   (try
-    (let [$pm2-status (pm2-status)
-          $health (health-report)]
+    (let [pm2-status (pm2-status)
+          health (health-report)]
       (server-json {
-        "services" $pm2-status
-        "health" $health
+        "services" pm2-status
+        "health" health
         "timestamp" (now-ms)
       }))
     (catch [e]
       (server-json {:error "STATUS_FAILED" :message (str e)} 500))))
 
-(defn handle-api-logs [$req]
+(defn handle-api-logs [req]
   (try
-    (let [$logs (deploy-logs)]
+    (let [logs (deploy-logs)]
       (server-json {
-        "logs" $logs
-        "count" (length $logs)
+        "logs" logs
+        "count" (length logs)
         "timestamp" (now-ms)
       }))
     (catch [e]
       (server-json {:error "LOGS_FAILED" :message (str e)} 500))))
 
-(defn handle-dashboard [$req]
+(defn handle-dashboard [req]
   (server-html
     "<!DOCTYPE html>
 <html lang=\"ko\">
@@ -142,13 +142,9 @@
 
 ;; ==================== ROUTES ====================
 
-(define routes {
-  :get {
-    "/" (fn [req] (handle-dashboard req))
-    "/api/status" (fn [req] (handle-api-status req))
-    "/api/logs" (fn [req] (handle-api-logs req))
-  }
-})
+(server_get "/" (fn [req] (handle-dashboard req)))
+(server_get "/api/status" (fn [req] (handle-api-status req)))
+(server_get "/api/logs" (fn [req] (handle-api-logs req)))
 
 ;; ==================== START ====================
 
