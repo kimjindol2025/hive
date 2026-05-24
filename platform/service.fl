@@ -115,12 +115,14 @@
   ;; 1. Validate name (throw if invalid)
   (if (not (validate-service-name $name))
     (throw {:error "SERVICE_INVALID_NAME"
-            :message (str "Invalid name (must be lowercase alphanumeric with hyphens): " $name)}))
+            :message (str "Invalid name (must be lowercase alphanumeric with hyphens): " $name)
+            :app_name $name}))
 
   ;; 2. Check for duplicates (throw if exists)
   (if (registry-exists? $name)
     (throw {:error "SERVICE_EXISTS"
-            :message (str "Service already exists: " $name)}))
+            :message (str "Service already exists: " $name)
+            :app_name $name}))
 
   ;; 3. Create service directory
   (let [$service-path (str SERVICES_DIR "/" $name)]
@@ -152,7 +154,8 @@
         })
       (catch [e]
         (throw {:error "SERVICE_CREATE_FAILED"
-                :message (str "Failed to create service: " (str $e))})))))
+                :message (str "Failed to create service: " (str $e))
+                :app_name $name})))))
 
 ;; ==================== EXPORTS ====================
 
