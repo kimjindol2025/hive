@@ -5,7 +5,7 @@
 SERVICE_NAME="hive-e2e-demo"
 WORKSPACE="/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/workspace"
 SERVICE_PATH="${WORKSPACE}/${SERVICE_NAME}"
-PORT=40203
+PORT="${1:-40203}"  # 파라미터로 받거나 40203 기본값
 
 echo "📦 Boilerplate 생성 중..."
 
@@ -20,12 +20,12 @@ mkdir -p "${SERVICE_PATH}/db"
 echo "✅ 폴더 구조 생성 완료"
 
 # .projectrc.json 생성
-cat > "${SERVICE_PATH}/.projectrc.json" << 'EOF'
+cat > "${SERVICE_PATH}/.projectrc.json" << EOF
 {
   "name": "hive-e2e-demo",
   "version": "0.1.0",
   "language": "FreeLang v11",
-  "port": 40203,
+  "port": ${PORT},
   "status": "in_progress",
   "description": "Hive E2E 시연 앱"
 }
@@ -34,7 +34,7 @@ EOF
 echo "✅ .projectrc.json 생성"
 
 # FREEDOC.fds 생성
-cat > "${SERVICE_PATH}/FREEDOC.fds" << 'EOF'
+cat > "${SERVICE_PATH}/FREEDOC.fds" << EOF
 version: 2
 
 POSITION {
@@ -43,7 +43,7 @@ POSITION {
 }
 
 FIXED {
-  port: 40203
+  port: ${PORT}
   stack: freelang_v11
   entry: app/server.fl
   db: sqlite
@@ -58,8 +58,8 @@ EOF
 echo "✅ FREEDOC.fds 생성"
 
 # app/server.fl 생성
-cat > "${SERVICE_PATH}/app/server.fl" << 'EOF'
-;;; hive-e2e-demo — Fullstack 서버 (포트 40203)
+cat > "${SERVICE_PATH}/app/server.fl" << EOF
+;;; hive-e2e-demo — Fullstack 서버 (포트 ${PORT})
 ;;; Hive E2E 시연 앱
 
 ;; ==================== 핸들러 ====================
@@ -106,7 +106,7 @@ cat > "${SERVICE_PATH}/app/server.fl" << 'EOF'
   (server-json {
     "app" "hive-e2e-demo"
     "status" "running"
-    "port" 40200
+    "port" ${PORT}
     "timestamp" (now-ms)
   }))
 
@@ -115,8 +115,8 @@ cat > "${SERVICE_PATH}/app/server.fl" << 'EOF'
 (server_get "/" "handle-index")
 (server_get "/api/status" "handle-api-status")
 
-(println "🚀 hive-e2e-demo on port 40203")
-(server-start 40203)
+(println "🚀 hive-e2e-demo on port ${PORT}")
+(server-start ${PORT})
 EOF
 
 echo "✅ app/server.fl 생성"

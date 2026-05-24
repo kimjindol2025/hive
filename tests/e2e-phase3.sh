@@ -1,6 +1,6 @@
 #!/bin/bash
 
-## STEP-015-D: Phase 3 E2E 시연 통합 파이프라인
+## STEP-015: Phase 3 E2E 시연 통합 파이프라인 (Boilerplate E2E 스크립트)
 ## Boilerplate 생성 → PM2 배포 → 헬스체크 → 모니터링
 
 set -e

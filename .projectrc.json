@@ -69,8 +69,8 @@
       "items": [
         "✅ SPEC 완성 (모든 명세)",
         "✅ platform.fl 구현 (STEP-007~013)",
-        "✅ Type A/B/C 템플릿 구현 및 Boilerplate generator 완성 (STEP-014 포함)",
-        "⏳ 첫 앱(demo-app) 배포 E2E 시연"
+        "✅ Type A/B/C 템플릿 구현 및 Boilerplate generator 완성 (STEP-014 라우팅 문제 해결 포함, STEP-015 E2E 스크립트 작성 완료)",
+        "⏳ Phase 3-B: 프로세스 관리 및 모니터링 완성"
       ]
     },
     "Alpha Phase 2": {

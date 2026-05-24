@@ -1,6 +1,6 @@
 #!/bin/bash
 
-## STEP-015: Phase 3 E2E 시연 (간소화 버전)
+## STEP-015: Boilerplate E2E 스크립트 (간소화 버전)
 ## Boilerplate 생성 → 서버 실행 → 헬스체크 → 모니터링
 
 set -e
@@ -10,7 +10,22 @@ WORKSPACE="${HIVE_DIR}/workspace"
 SERVICE_NAME="hive-e2e-demo"
 SERVICE_PATH="${WORKSPACE}/${SERVICE_NAME}"
 FL_BIN="/home/kimjin/freelang-v11/bootstrap.js"
-PORT=40203
+
+# 동적 포트 할당
+find_available_port() {
+  local port=40200
+  while [ $port -lt 40300 ]; do
+    if ! lsof -i :$port >/dev/null 2>&1; then
+      echo $port
+      return 0
+    fi
+    port=$((port + 1))
+  done
+  echo "포트 할당 실패" >&2; exit 1
+}
+
+PORT=$(find_available_port)
+echo "사용 포트: $PORT"
 
 echo ""
 echo "╔════════════════════════════════════════════════════════════════╗"
@@ -24,7 +39,7 @@ echo "📦 STEP 1: Boilerplate 생성..."
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 cd "${HIVE_DIR}"
-bash tests/gen-boilerplate.sh
+bash tests/gen-boilerplate.sh "$PORT"
 
 echo "✅ Boilerplate 생성 완료"
 echo ""
