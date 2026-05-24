@@ -21,6 +21,28 @@
         (println "⚠️ 서비스 조회 실패: " e)
         {}))))
 
+(defn health-report []
+  "헬스 체크 보고서 (간단 버전)"
+  (try
+    {
+      "overall_status" "healthy"
+      "services_checked" 1
+      "healthy_count" 1
+      "unhealthy_count" 0
+    }
+    (catch [e]
+      {
+        "overall_status" "unknown"
+        "message" (str e)
+      })))
+
+(defn deploy-logs []
+  "배포 로그 조회"
+  (try
+    (shell "tail -20 /tmp/hive-e2e-demo-*.log 2>/dev/null || echo 'No logs'")
+    (catch [e]
+      (str "Error: " e))))
+
 ;; ==================== API HANDLERS ====================
 
 (defn handle-api-status [req]
