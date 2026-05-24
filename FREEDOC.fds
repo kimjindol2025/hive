@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-016-1: Agent Runtime MVP 완료 (포트 40300, 6.5/10 신뢰도)"
-  progress: "Foundation Layer (STEP-007~015) 완료 ✅. STEP-016-1 구현 완료: runtime-server.fl(251줄), E2E 테스트(CT-3 PASS). 문제: 응답 형식 미완성, 하드코딩된 분해. 다음: STEP-016-2 (응답 수정 + 일반화 + 실제 service.create 연결)"
+  current: "STEP-016 Agent Runtime (MVP 90% 완성, STEP-016-2 디버깅 중)"
+  progress: "Foundation Layer ✅. STEP-016-1 (235줄, E2E CT-3 PASS). STEP-016-2 진행: update-agent-run 메커니즘 디버깅 필요. 다음: STORE 재진단 + service-create 연결 + E2E 6/6 PASS"
 }
 
 FIXED {
