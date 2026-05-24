@@ -1,6 +1,6 @@
 # 🏗️ Architecture - Hive Platform
 
-**버전**: 1.0.0-alpha  
+**버전**: 0.1.0-alpha  
 **Phase**: 1 - Service Abstraction Layer
 
 ---
@@ -15,20 +15,20 @@
 │  ┌─────────────────────────────────────────┐   │
 │  │  Service Abstraction Layer (Level 1)    │   │
 │  │  ├─ service.create()                    │   │
-│  │  ├─ service-provision()                 │   │
-│  │  ├─ service-deploy()                    │   │
-│  │  └─ service-list()                      │   │
+│  │  ├─ service.provision()                 │   │
+│  │  ├─ deploy.run()                        │   │
+│  │  └─ service.list()                      │   │
 │  └─────────────────────────────────────────┘   │
 │                     ↓                           │
 │  ┌─────────────────────────────────────────┐   │
 │  │  Resource Provisioning Layer (Level 2)  │   │
 │  │  ├─ Port Allocation                     │   │
-│  │  ├─ Boilerplate Generation              │   │
+│  │  ├─ Boilerplate Generation (STEP-013)   │   │
 │  │  ├─ Metadata (.projectrc.json)          │   │
 │  │  ├─ Environment Setup (.env)            │   │
 │  │  └─ Git Initialization                  │   │
 │  └─────────────────────────────────────────┘   │
-│                     ↓                           │
+│                     ↓ (PM2, Health, Monitoring) │
 │  ┌─────────────────────────────────────────┐   │
 │  │  Infrastructure Layer (Level 3)         │   │
 │  │  ├─ FreeLang v11.6.19 (Language)        │   │
@@ -448,7 +448,7 @@ service.create("myapp", "desc")
 ---
 
 ## 🎯 Phase별 확장 계획
-
+### Phase 1 (완료): Service Abstraction
 ### Phase 1 (현재): Service Abstraction
 ```
 ✅ service.create()
