@@ -66,7 +66,8 @@
 (server_get \"/\" \"handle-index\")
 (server_get \"/api/status\" \"handle-api-status\")
 
-(print \"🚀 " app-name " on port " port "\")"
+(println \"🚀 " app-name " on port " port "\")
+(server-start " port ")"
     )]
     content))
 
@@ -117,7 +118,8 @@
 (server_post \"/api/items\" \"handle-api-create\")
 (server_get \"/api/items/:id\" \"handle-api-get\")
 
-(print \"🚀 " app-name " on port " port "\")"
+(println \"🚀 " app-name " on port " port "\")
+(server-start " port ")"
     )]
     content))
 
@@ -172,7 +174,8 @@
 
 (server_get \"/health\" \"handle-health\")
 
-(print \"🚀 " app-name " (Agent) on port " port "\")"
+(println \"🚀 " app-name " (Agent) on port " port "\")
+(server-start " port ")"
     )]
     content))
 
