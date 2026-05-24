@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "Phase 3 진행 중 - Boilerplate E2E 스크립트 작성 완료 (STEP-015)"
-  progress: "모든 핵심 기능 구현 완료 (STEP-007 ~ STEP-015), Phase 3-B 진행 중"
+  current: "Phase 3-A 완료: E2E 시연 성공 (Boilerplate + 포트 동적 할당)"
+  progress: "STEP-015 완료 (E2E 5단계 전부 검증 완료), Phase 3-B 진행 예정"
 }
 
 FIXED {
@@ -20,10 +20,10 @@ FAILURE {
 }
 
 NEXT {
-  step: "Phase 3-B: 프로세스 관리 및 모니터링 완성"
-  task: "포트 중복 체크 로직 정확화, PM2 또는 직접 프로세스 관리 구현, 모니터링 메트릭 수집 통합"
+  step: "Phase 3-B: 모니터링 시스템 + 대시보드"
+  task: "헬스체크 통합 (curl 기반), PM2 없이 직접 프로세스 관리, 실시간 모니터링 메트릭 수집"
   target_date: "2026-05-31"
-  blockers: "없음 (명세 및 설계 완료, Phase 1-4 구현 시작)"
+  blockers: "PM2 설치 문제 우회 (bash 기반 모니터링으로 대체 예정)"
 }
 
 ---
