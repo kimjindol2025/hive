@@ -1,14 +1,14 @@
 ;; ============================================================
 ;; blog-basic: Hive Blog Template MVP
 ;; STEP-009: Posts + Event Sourcing
+;; STEP-011: Persistence Layer (append-only event log)
 ;; ============================================================
 
-;; Simple data store (in-memory for MVP)
-(define STORE {
-  "posts" {}      ;; {id -> post}
-  "events" []     ;; event log
-  "next_id" 1     ;; simple counter
-})
+;; STEP-011: Event log file path (durable storage)
+;; Use relative path - working directory should be set correctly
+(define EVENT-LOG-FILE "./data/events.jsonl")
+
+;; STEP-011: STORE will be initialized from replay-from-log below
 
 (defn get-store [key] (get STORE key))
 (defn put-store [key val] (define STORE (assoc STORE key val)))
@@ -16,10 +16,49 @@
 ;; ==================== EVENT LOG ====================
 
 (defn log-event [post-id event-type payload]
-  "Append event to log"
+  "Append event to log (memory + file)"
   (let [event {"post_id" post-id "event_type" event-type "payload" payload}
         events (push (get-store "events") event)]
-    (put-store "events" events)))
+    (do
+      (put-store "events" events)
+      ;; STEP-011: Persist to file (append mode with newline)
+      (file-append EVENT-LOG-FILE (str (json-stringify event) "\n")))))
+
+;; ==================== STEP-011: PERSISTENCE LAYER ====================
+
+(defn apply-event [store event]
+  "Apply single event to store (replay logic)"
+  (let [type (get event "event_type")
+        id   (get event "post_id")
+        pay  (get event "payload")
+        posts (get store "posts")]
+    (cond
+      [(= type "post.created")
+       (let [post {"id" id
+                   "title" (get pay "title")
+                   "slug" (get pay "slug")
+                   "content" (get pay "content")
+                   "author" (get pay "author")
+                   "status" "draft"}]
+         (assoc store "posts" (assoc posts id post)))]
+      [(= type "post.published")
+       (let [post (get posts id)]
+         (if (nil? post)
+           store
+           (assoc store "posts" (assoc posts id (assoc post "status" "published")))))]
+      [true store])))
+
+(defn replay-from-log []
+  "Reconstruct state from event log (startup recovery)"
+  (if (not (file-exists EVENT-LOG-FILE))
+    {"posts" {} "events" [] "next_id" 1}
+    (let [raw (file-read EVENT-LOG-FILE)
+          lines (filter (fn [l] (not (= l ""))) (str-split raw "\n"))
+          events (map (fn [l] (json-parse l)) lines)
+          base-store {"posts" {} "events" [] "next_id" 1}
+          replayed (reduce apply-event base-store events)
+          n-id (+ (length (obj-values (get replayed "posts"))) 1)]
+      (assoc replayed "next_id" n-id "events" events))))
 
 ;; ==================== POSTS AGGREGATE ====================
 
@@ -29,7 +68,8 @@
         posts (get-store "posts")
         post {"id" id "title" title "slug" slug "content" content "status" "draft" "author" author}]
     (do
-      (log-event id "post.created" {"title" title "slug" slug})
+      ;; STEP-011: Include content and author in event payload for recovery
+      (log-event id "post.created" {"title" title "slug" slug "content" content "author" author})
       (put-store "posts" (assoc posts id post))
       (put-store "next_id" (+ (get-store "next_id") 1))
       id)))
@@ -135,4 +175,9 @@
          (handle-publish req id))]
       [true (server-status 404 "")])))
 
-(println "blog-basic loaded")
+;; ==================== STEP-011: INITIALIZATION ====================
+
+;; Initialize STORE from event log (enables restart persistence)
+(define STORE (replay-from-log))
+
+(println "blog-basic loaded (STEP-011: persistence enabled)")
