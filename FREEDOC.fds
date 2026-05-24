@@ -1,9 +1,9 @@
 version: 2
 
 POSITION {
-  status: done
-  current: "Foundation Layer (STEP-007~015) 100% 완성 + AI Layer Roadmap 작성 (2026-05-25)"
-  progress: "STEP-007~015 모두 완료 ✅ (9.0/10 신뢰도). Event Sourcing (STEP-011) 완벽 검증 (6/6 E2E PASS). 애플리케이션 OS 기능 완성: service.create + port allocation + PM2 integration + health check + monitoring + boilerplate + templates + e2e scripts. 다음: AI Layer STEP-016~025 (Phase 1 2026-05-31)"
+  status: in_progress
+  current: "STEP-016: Agent Runtime Design 완료 (4계층 아키텍처 + 6개 CT 명세)"
+  progress: "Foundation Layer (STEP-007~015) 완료 ✅. STEP-016 설계 명세 작성 완료 (8.5/10). 다음: STEP-016-1 Runtime Server 구현 (포트 40300, POST /api/agents/run)"
 }
 
 FIXED {
