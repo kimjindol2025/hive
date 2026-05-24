@@ -98,7 +98,7 @@
 
 ;; ==================== MAIN SERVICE CREATE ====================
 
-(defn service.create [$name &optional [$description ""]]
+(defn service.create [$name $description]
   "Create a new service
 
    Usage:

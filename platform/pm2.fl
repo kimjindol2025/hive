@@ -18,7 +18,7 @@
    Returns: {\"blog\": {...}, \"shop\": {...}}
   "
   (try
-    (if (file-exists? PM2_REGISTRY)
+    (if (file-exists PM2_REGISTRY)
       (let [$content (file-read PM2_REGISTRY)]
         (json-parse $content))
       {})
@@ -150,7 +150,7 @@
             :message (str "Invalid service name: " $service-name)}))
 
   ;; 2. Validate path exists
-  (if (not (file-exists? $path))
+  (if (not (file-exists $path))
     (throw {:error "PM2_PATH_NOT_FOUND"
             :message (str "Path not found: " $path)}))
 

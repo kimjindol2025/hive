@@ -15,7 +15,7 @@
 (defn ports-read []
   "Read port registry from disk"
   (try
-    (if (file-exists? PORTS_REGISTRY)
+    (if (file-exists PORTS_REGISTRY)
       (let [content (file-read PORTS_REGISTRY)]
         (json-parse content))
       {})

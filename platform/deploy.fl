@@ -30,7 +30,7 @@
   ]
     (cond
       ;; Try .deployrc.json first
-      [(file-exists? $deployrc-path)
+      [(file-exists $deployrc-path)
        (try
          (let [$content (file-read $deployrc-path)]
            (json-parse $content))
@@ -39,7 +39,7 @@
                    :message (str "Cannot parse .deployrc.json: " $e)})))]
 
       ;; Fallback to manifest.yml
-      [(file-exists? $manifest-path)
+      [(file-exists $manifest-path)
        (let [$content (file-read $manifest-path)]
          ;; Simple YAML parsing (just key: value)
          (let [$lines (str-split $content "\n")
@@ -81,7 +81,7 @@
 
 (defn deploy-check-path-exists? [$path]
   "Check if service path exists"
-  (file-exists? $path))
+  (file-exists $path))
 
 (defn deploy-validate-env [$config]
   "Validate deployment environment
@@ -121,7 +121,7 @@
 
 ;; ==================== MAIN: DEPLOY RUN ====================
 
-(defn deploy.run [$app-path &optional [$config {}]]
+(defn deploy.run [$app-path]
   "Deploy service: VALIDATE → PACKAGE → START → HEALTH → ACTIVE
 
    Returns: {\"status\" \"deployed\" \"app_name\" \"blog\" \"port\" 40200 \"pid\" 12345}
@@ -133,7 +133,7 @@
             $cfg (deploy-read-config $app-path)
             $app-name (get $cfg "app_name")
             $defaults (deploy-get-default-config $app-name)
-            $merged (merge-config $defaults (merge-config $cfg $config))]
+            $merged (merge-config $defaults $cfg)]
         (deploy-log "STAGE 1: VALIDATE")
         (let [$env-check (deploy-validate-env $merged)]
           (if (not (get $env-check "valid"))
@@ -245,7 +245,7 @@
    Returns: [lines]
   "
   (try
-    (if (file-exists? DEPLOY_LOG_FILE)
+    (if (file-exists DEPLOY_LOG_FILE)
       (let [$content (file-read DEPLOY_LOG_FILE)
             $lines (str-split $content "\n")]
         (take 100 (reverse $lines)))

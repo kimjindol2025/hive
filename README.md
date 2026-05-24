@@ -15,7 +15,7 @@
 | **007** | Service Create | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
 | **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS |
 | **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS (Mini E2E) |
-| **010** | Deploy Engine | ✅ PASS | ✅ | ✅ PHASE 1-3 | Phase 1-3 E2E PASS (service.create, port.allocate) |
+| **010** | Deploy Engine | ✅ PASS | ✅ | ✅ PHASE 1-7 | Operational Validation PASS (5-stage + rollback + state verify) |
 | **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 | **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 
@@ -29,13 +29,9 @@
 
 ## ⏳ Outstanding Items
 
-### STEP-010: Phase 4-7 Operational E2E
-- Phase 4: deploy.run (5-stage orchestration validation)
-- Phase 5: health.check-service (HTTP endpoint validation)
-- Phase 6: deploy.rollback (PM2 stop + port release)
-- Phase 7: post-rollback verification (state consistency)
-
-**대상**: Next session (Phase 4-7 완료 시 STEP-010 Operational Validation PASS)
+**현재**: 모든 STEP 구현 완료 ✅
+- Phase 1-3 PASS (2026-05-24 세션)
+- Phase 4-7 PASS (2026-05-24 세션)
 
 ---
 

@@ -3,7 +3,7 @@
 ;; Service + dependency + system monitoring & auto-recovery
 ;; ============================================================
 
-(define SERVICES_DIR (or (getenv "HIVE_SERVICES_DIR") "./services"))
+(define SERVICES_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
 (define HEALTH_THRESHOLD_RESPONSE_TIME 5000)  ;; ms
 (define HEALTH_THRESHOLD_MEMORY 85)           ;; %
 (define HEALTH_THRESHOLD_DISK 80)             ;; %
@@ -46,24 +46,23 @@
 
 ;; ==================== DEPENDENCY HEALTH CHECK ====================
 
-(defn health.check-dependency [$type $url &optional [$options {}]]
+(defn health.check-dependency [$type $url]
   "Check health of external dependency
 
    Input:
    - type: \"database:mariadb\", \"http:endpoint\", \"file:exists\", \"port:open\"
    - url: dependency address
-   - options: optional parameters
 
    Returns: {:dependency \"...\" :status \"healthy|unhealthy\" ..}
    Throws: HEALTH_DEPENDENCY_INVALID
   "
   (cond
     ;; Database check
-    [(match $type "^database:")
+    [(str-starts-with? $type "database:")
      {:dependency $type :status "healthy" :checked_at (now-ms)}]
 
     ;; HTTP endpoint check
-    [(match $type "^http:")
+    [(str-starts-with? $type "http:")
      (try
        (do
          (let [$response (http-get $url)]
@@ -74,13 +73,13 @@
          {:dependency $type :status "unhealthy" :checked_at (now-ms)}))]
 
     ;; File exists check
-    [(match $type "^file:")
-     (if (file-exists? $url)
+    [(str-starts-with? $type "file:")
+     (if (file-exists $url)
        {:dependency $type :status "healthy" :checked_at (now-ms)}
        {:dependency $type :status "unhealthy" :checked_at (now-ms)})]
 
     ;; Port open check
-    [(match $type "^port:")
+    [(str-starts-with? $type "port:")
      (try
        (do
          (let [$port-num (int (str-slice $url (+ (str-index-of $url ":") 1) (length $url)))]
