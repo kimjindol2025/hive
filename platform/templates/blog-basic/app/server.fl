@@ -1,17 +1,19 @@
 ;; ============================================================
 ;; blog-basic: Hive Blog Template MVP
 ;; STEP-009: Posts + Event Sourcing
-;; STEP-011: Persistence Layer (append-only event log)
+;; STEP-011: Persistence Layer (append-only event log + atom-based state)
 ;; ============================================================
 
 ;; STEP-011: Event log file path (durable storage)
 ;; Use relative path - working directory should be set correctly
 (define EVENT-LOG-FILE "./data/events.jsonl")
 
-;; STEP-011: STORE will be initialized from replay-from-log below
+;; STEP-011: INITIALIZE STORE at top level with atom (before functions use it)
+;; Uses atom for mutable state (FreeLang requirement)
+(define STORE (atom {"posts" {} "events" [] "next_id" 1}))
 
-(defn get-store [key] (get STORE key))
-(defn put-store [key val] (define STORE (assoc STORE key val)))
+(defn get-store [key] (get (deref STORE) key))
+(defn put-store [key val] (swap! STORE (fn [s] (assoc s key val))))
 
 ;; ==================== EVENT LOG ====================
 
@@ -116,9 +118,10 @@
       "<ul>" (apply str items) "</ul>"
       "</body></html>"))))
 
-(defn handle-detail [req slug]
+(defn handle-detail [req]
   "GET /posts/:slug"
-  (let [post (get-post-slug slug)]
+  (let [slug (get (get req "params") "slug")
+        post (get-post-slug slug)]
     (if (nil? post)
       (server-status 404 "Not found")
       (server-html (str
@@ -155,29 +158,24 @@
       (do (publish-post id) (server-redirect "/posts"))
       (server-redirect "/posts"))))
 
-(defn handle-publish [req id]
+(defn handle-publish [req]
   "POST /posts/:id/publish"
-  (let [ok (publish-post id)]
+  (let [id (get (get req "params") "id")
+        ok (publish-post id)]
     (server-json {"ok" ok})))
 
-;; ==================== ROUTER ====================
+;; ==================== ROUTER (Declarative API) ====================
 
-(defn request-handler [req]
-  (let [m (get req "method") p (get req "path")]
-    (cond
-      [(and (= m "GET") (= p "/posts")) (handle-list req)]
-      [(and (= m "GET") (= p "/posts/new")) (handle-form req)]
-      [(and (= m "GET") (starts-with p "/posts/") (> (length p) 7))
-       (handle-detail req (str-replace p "/posts/" ""))]
-      [(and (= m "POST") (= p "/posts")) (handle-save req)]
-      [(and (= m "POST") (starts-with p "/posts/") (ends-with p "/publish"))
-       (let [id (str-replace (str-replace p "/posts/" "") "/publish" "")]
-         (handle-publish req id))]
-      [true (server-status 404 "")])))
+;; STEP-011: Load persisted state from event log on startup
+(swap! STORE (fn [_] (replay-from-log)))
 
-;; ==================== STEP-011: INITIALIZATION ====================
+;; Declarative routes (server-get/server-post pattern)
+(server-get "/posts" "handle-list")
+(server-get "/posts/new" "handle-form")
+(server-get "/posts/:slug" "handle-detail")
+(server-post "/posts" "handle-save")
+(server-post "/posts/:id/publish" "handle-publish")
 
-;; Initialize STORE from event log (enables restart persistence)
-(define STORE (replay-from-log))
-
+;; Start HTTP server (after all routes registered)
 (println "blog-basic loaded (STEP-011: persistence enabled)")
+(server-start 40100)
