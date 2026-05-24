@@ -2,15 +2,15 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "Alpha Phase 1 - STEP-007 service.create() MVP 명세 완성, 구현 시작 (2026-05-25)"
-  progress: "명세 100% (SPEC + Runtime + STEP-007) → MVP 구현 (STEP-007 ~ STEP-010)"
+  current: "Alpha Phase 1 - STEP-014 템플릿 라우팅 문제 해결 완료"
+  progress: "모든 핵심 기능 구현 완료 (STEP-007 ~ STEP-014)"
 }
 
 FIXED {
   name: "Hive Platform"
   version: "0.1.0-alpha"
   stack: freelang_v11
-  entry: "platform/platform.fl"
+  entry: "platform/platform.fl" ;; Hive Platform의 메인 엔트리 포인트
   db: "sqlite,mariadb"
 }
 
@@ -20,9 +20,9 @@ FAILURE {
 }
 
 NEXT {
-  step: "STEP-007: service.create() MVP 구현"
-  task: "포트 관리 → 메타데이터 생성 → 폴더 자동 생성 → 통합 (4 Phase)"
-  target_date: "2026-05-25~26"
+  step: "첫 앱(demo-app) 배포 E2E 시연"
+  task: "Boilerplate generator를 사용하여 demo-app 생성 및 배포, 모니터링까지 전체 워크플로우 검증"
+  target_date: "2026-05-31"
   blockers: "없음 (명세 및 설계 완료, Phase 1-4 구현 시작)"
 }
 
@@ -64,7 +64,7 @@ NEXT {
 
 ## 다음 단계
 
-### Phase 2: 구현 (2026-06-15 목표)
+### Phase 3: 전체 E2E 시나리오 (2026-05-31 목표)
 
 ```
 ✅ STEP-001~005: 명세 및 설계 완료

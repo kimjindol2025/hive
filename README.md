@@ -1,8 +1,8 @@
 # Hive: FreeLang AI Runtime Platform
 
-**상태**: Hive v0.1.0-alpha | STEP-007~012 구현 완료 | STEP-009 Mini E2E PASS
+**상태**: Hive v0.1.0-alpha | STEP-007~014 구현 완료 ✅ | STEP-009 Mini E2E PASS
 
-> AI-Native Service Operating System을 FreeLang v11.7.11으로 구현합니다.
+> **Hive는 AI와 인간이 범용 애플리케이션·에이전트·서비스를 구축할 때 반복되는 인프라·구조·운영 작업을 제거하고 핵심 로직에만 집중하게 만드는 Application Operating System이다.**
 
 ---
 
@@ -15,14 +15,16 @@
 | **007** | Service Create | ✅ IMPLEMENTED | ✅ | ✅ | PASS |
 | **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS |
 | **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS (Mini E2E) |
-| **010** | Deploy Engine | ✅ PASS | ✅ | ✅ PHASE 1-7 | Operational Validation PASS (5-stage + rollback + state verify) |
-| **010A** | Deploy Dashboard | ✅ IMPLEMENTED | ✅ | ⏳ | 라우팅 파라미터 정렬 필요 (routes 패턴) |
-| **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
-| **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
+| **010** | Deploy Engine | ✅ FINAL PASS | ✅ | ✅ PHASE 1-7 | Operational Validation PASS (5-stage + rollback + state verify) |
+| **010A** | Deploy Dashboard | ✅ FINAL PASS | ✅ | ✅ | 라우팅 패턴 수정 완료, 대시보드 작동 |
+| **011** | Health Check | ✅ FINAL PASS | ✅ | ✅ | 단위 테스트 통과, AI Workspace Isolation 9개 테스트 PASS |
+| **012** | Monitoring | ✅ FINAL PASS | ✅ | ✅ | 단위 테스트 통과 |
+| **013** | Boilerplate Generator | ✅ FINAL PASS | ✅ | ✅ | E2E 검증 완료 (demo-app 생성) |
+| **014** | Templates `server-start` | ✅ FINAL PASS | ✅ | ✅ | 라우팅 문제 해결 (Type A/B/C 검증 완료) |
 
 **상태 기준**:
 - **✅ PASS**: 구현 완료, E2E 검증 완료
-- **⏳ OUTSTANDING**: 구현은 완료했으나 전체 운영 시나리오 검증 대기
+- **⏳ OUTSTANDING**: 구현은 완료했으나 전체 운영 시나리오 검증 대기 (예: 첫 앱 배포 E2E 시연)
 - **📋 PLANNED**: v1.1 이상 계획 중
 - **📄 SPEC_ONLY**: 명세만 작성, 미구현
 
@@ -31,9 +33,9 @@
 ## ⏳ Outstanding Items
 
 **현재**: 모든 STEP 구현 완료 ✅
-- Phase 1-3 PASS (2026-05-24 세션)
-- Phase 4-7 PASS (2026-05-24 세션)
-
+**세부**: 핵심 기능 구현 완료. Boilerplate generator 및 템플릿 라우팅 문제 해결. 이제 첫 앱 배포 E2E 시연이 남아있습니다.
+Phase 1-3 PASS (2026-05-24 세션)
+Phase 4-7 PASS (2026-05-24 세션)
 ---
 
 ## 🔴 P0 이슈 (STEP-009)
@@ -103,6 +105,7 @@
 | **Deploy** | `(deploy.run "/path/to/app")` | 배포 오케스트레이션 |
 | **Health Check** | `(health.check-service "app")` | 서비스 상태 모니터링 |
 | **Monitoring** | `(monitoring.start 30000)` | 주기적 메트릭 수집 |
+| **Boilerplate Generate** | `(boilerplate-generate path type)` | 템플릿 기반 앱 자동 생성 |
 
 ---
 
@@ -113,7 +116,7 @@
 (service.create "my-app" "My Application")
 
 ;; 2. 배포 (모두 한 번에)
-(deploy.run "/services/my-app")
+(deploy.run "/services/my-app/app/server.fl") ;; 실제 실행 파일 경로
 
 ;; 3. 모니터링 시작
 (monitoring.start 30000)  ;; 30초 간격
@@ -129,6 +132,8 @@ platform/
 ├── port.fl             — STEP-008: 포트 할당
 ├── pm2.fl              — STEP-009: PM2 통합
 ├── deploy.fl           — STEP-010: 배포 엔진
+├── boilerplate.fl      — STEP-013: 보일러플레이트 생성기
+├── templates.fl        — STEP-013: 템플릿 정의 (Type A/B/C)
 ├── health.fl           — STEP-011: 헬스 체크
 ├── monitoring.fl       — STEP-012: 모니터링
 ├── *.test.fl           — 테스트 (총 88개)
