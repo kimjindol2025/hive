@@ -17,3 +17,4 @@ services/.pm2-registry.json
 .DS_Store
 test-gen*.fl
 workspace/demo-*/
+workspace/
