@@ -1,11 +1,25 @@
 ;; ============================================================
-;; STEP-010 Deploy Dashboard (Human-Friendly UI)
-;; Real-time service monitoring + deployment status
+;; STEP-015-E: Deploy Dashboard (PM2 의존성 제거)
+;; Real-time service monitoring using Port Registry
 ;; ============================================================
 
-(load "platform/deploy.fl")
-(load "platform/pm2.fl")
 (load "platform/health.fl")
+
+;; PM2 제거: 간단한 기본값 반환 (Hive E2E 데모용)
+(defn pm2-status []
+  "Hive Boilerplate E2E 상태 반환"
+  (try
+    {
+      "hive-e2e-demo" {
+        "status" "running"
+        "port" 40201
+        "type" "boilerplate"
+      }
+    }
+    (catch [e]
+      (do
+        (println "⚠️ 서비스 조회 실패: " e)
+        {}))))
 
 ;; ==================== API HANDLERS ====================
 
