@@ -16,6 +16,7 @@
 | **008** | Port Allocation | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS |
 | **009** | PM2 Integration | ✅ IMPLEMENTED | ✅ | ✅ | FINAL PASS (Mini E2E) |
 | **010** | Deploy Engine | ✅ PASS | ✅ | ✅ PHASE 1-7 | Operational Validation PASS (5-stage + rollback + state verify) |
+| **010A** | Deploy Dashboard | ✅ IMPLEMENTED | ✅ | ⏳ | 라우팅 파라미터 정렬 필요 (routes 패턴) |
 | **011** | Health Check | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 | **012** | Monitoring | ✅ IMPLEMENTED | ✅ | - | 단위 테스트 통과 |
 
@@ -138,6 +139,7 @@ docs/
 ├── STEP-009-PM2-INTEGRATION.md
 ├── STEP-010-DEPLOY-ENGINE.md
 ├── STEP-011-HEALTH-CHECK.md
+├── STEP-011-AI-WORKSPACE-POLICY.md
 ├── STEP-012-MONITORING.md
 ├── FREELANG-FUNCTION-REFERENCE.md
 └── CANONICAL-API-MATRIX.md

@@ -122,7 +122,7 @@
 
 ;; ==================== MAIN: DEPLOY RUN ====================
 
-(defn deploy.run [$app-path]
+(defn deploy-run [$app-path]
   "Deploy service: VALIDATE → PACKAGE → START → HEALTH → ACTIVE
 
    Returns: {\"status\" \"deployed\" \"app_name\" \"blog\" \"port\" 40200 \"pid\" 12345}
@@ -183,7 +183,7 @@
 
 ;; ==================== MAIN: DEPLOY ROLLBACK ====================
 
-(defn deploy.rollback [$app-name]
+(defn deploy-rollback [$app-name]
   "Rollback service deployment: stop PM2 → release port
 
    Called on START or HEALTH stage failures.
@@ -231,7 +231,7 @@
 
 ;; ==================== HELPER: Deploy Status ====================
 
-(defn deploy.status []
+(defn deploy-status []
   "Get status of all deployed services
 
    Returns: {service-map}
@@ -240,7 +240,7 @@
 
 ;; ==================== HELPER: Deploy Logs ====================
 
-(defn deploy.logs []
+(defn deploy-logs []
   "Get deployment log (last 100 lines)
 
    Returns: [lines]
@@ -257,10 +257,10 @@
 ;; ==================== EXPORTS ====================
 
 (define exports {
-  "run" deploy.run
-  "rollback" deploy.rollback
-  "status" deploy.status
-  "logs" deploy.logs
+  "run" deploy-run
+  "rollback" deploy-rollback
+  "status" deploy-status
+  "logs" deploy-logs
 })
 
 (print "✅ deploy.fl loaded")

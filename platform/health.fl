@@ -11,7 +11,7 @@
 
 ;; ==================== SERVICE HEALTH CHECK ====================
 
-(defn health.check-service [$app-name]
+(defn health-check-service [$app-name]
   "Check health of single service
 
    Returns: {:app_name \"..\" :status \"healthy|unhealthy\" :port :pid ..}
@@ -46,7 +46,7 @@
 
 ;; ==================== DEPENDENCY HEALTH CHECK ====================
 
-(defn health.check-dependency [$type $url]
+(defn health-check-dependency [$type $url]
   "Check health of external dependency
 
    Input:
@@ -132,7 +132,7 @@
     (catch [e]
       nil)))
 
-(defn health.check-system []
+(defn health-check-system []
   "Check system resources (memory, disk, load)
 
    Returns: {:memory_percent :disk_percent :load_average :status :checks}
@@ -168,7 +168,7 @@
 
 ;; ==================== COMPREHENSIVE HEALTH REPORT ====================
 
-(defn health.report []
+(defn health-report []
   "Get comprehensive health report for all services
 
    Returns: {
@@ -187,7 +187,7 @@
           ;; Check all services
           $service-checks (map (fn [$app]
                                 (try
-                                  (health.check-service $app)
+                                  (health-check-service $app)
                                   (catch [e]
                                     {
                                       "app_name" $app
@@ -197,7 +197,7 @@
                               $all-services)
 
           ;; Check system
-          $system-check (health.check-system)
+          $system-check (health-check-system)
 
           ;; Count unhealthy services
           $unhealthy (filter (fn [$svc]
@@ -230,7 +230,7 @@
 
 ;; ==================== AUTO RECOVERY ====================
 
-(defn health.auto-recover [$app-name &optional [$max-attempts 3]]
+(defn health-auto-recover [$app-name &optional [$max-attempts 3]]
   "Attempt to recover unhealthy service via restart
 
    Returns: {:status \"recovered|failed\" :attempts :message}
@@ -250,7 +250,7 @@
           (sleep 1000)
 
           ;; Verify health
-          (let [$health (health.check-service $app-name)]
+          (let [$health (health-check-service $app-name)]
             (if (= (get $health "status") "healthy")
               {
                 "app_name" $app-name
@@ -265,7 +265,7 @@
 
 ;; ==================== HELPER: Health Summary ====================
 
-(defn health.summary []
+(defn health-summary []
   "Get quick health summary (all healthy? count)
 
    Returns: {:all_healthy boolean :total :healthy :unhealthy}
@@ -283,12 +283,12 @@
 ;; ==================== EXPORTS ====================
 
 (define exports {
-  "check-service" health.check-service
-  "check-dependency" health.check-dependency
-  "check-system" health.check-system
-  "report" health.report
-  "auto-recover" health.auto-recover
-  "summary" health.summary
+  "check-service" health-check-service
+  "check-dependency" health-check-dependency
+  "check-system" health-check-system
+  "report" health-report
+  "auto-recover" health-auto-recover
+  "summary" health-summary
 })
 
 (print "✅ health.fl loaded")

@@ -1,0 +1,6 @@
+(defn my-route [$m $p $h $b]
+  (print "ROUTE CALLED: " $p)
+  (server-html "<h1>Test Page</h1><p>Path: " $p "</p>"))
+
+(print "Starting...")
+(server-start 40251 my-route)

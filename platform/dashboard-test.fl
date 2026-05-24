@@ -1,0 +1,5 @@
+(defn route [$req]
+  (server-html "<h1>Test Dashboard</h1><p>포트 40252</p>"))
+
+(print "Starting test server on 40252...")
+(server-start 40252 route)

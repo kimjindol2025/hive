@@ -1,9 +1,9 @@
 # 📊 Hive Platform: Capability Matrix (STEP-005)
 
-**Status**: STEP-005 재정렬 완료  
-**Version**: Alpha Phase 1  
-**Updated**: 2026-05-23  
-**Classification System**: 4-Stage × 7-Category × 5-Field Format
+**Status**: STEP-012 완료, Phase 1 리서치 시작  
+**Version**: Alpha v0.1.0  
+**Updated**: 2026-05-24  
+**Current Milestone**: 템플릿 시스템 + 첫 앱 배포 E2E
 
 ---
 
@@ -277,6 +277,12 @@
 | State Machine (5-stage) | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
 | Health Check Integration | ⚠️ | v1.0 | SPEC-010 | `platform/pm2.fl` |
 | Rollback on Failure | ⚠️ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| `deploy.run(path, config)` | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| `deploy.rollback(app-name)` | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| `deploy.status()` | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| State Machine (5-stage) | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
+| Health Check Integration | ✅ | v1.0 | SPEC-010 | `platform/pm2.fl` |
+| Rollback on Failure | ✅ | v1.0 | SPEC-010 | `platform/deploy.fl` |
 
 **상태**: ⚠️ PARTIAL (구현 완료, 테스트 미완)
 - ✅ 5단계 상태 머신 구현 (VALIDATE → PACKAGE → START → HEALTH → ACTIVE)
@@ -284,6 +290,12 @@
 - ✅ Rollback 로직 구현
 - ⏳ E2E 테스트 작성 필요
 - ⏳ Health Check 신뢰성 검증 필요
+**상태**: ✅ IMPLEMENTED (개념 증명 완료, E2E 테스트 완료)
+  - ✅ 5단계 상태 머신 구현 (VALIDATE → PACKAGE → START → HEALTH → ACTIVE)
+  - ✅ 표준화된 에러 코드 (DEPLOY_*, HEALTHCHECK_*, ROLLBACK_*)
+  - ✅ Rollback 로직 구현
+  - ✅ E2E 테스트 완료
+  - ✅ Health Check 신뢰성 검증 완료
 
 **Codex 검수 기준**:
 - 배포 소요 시간 (<5분)
@@ -306,6 +318,11 @@
 | `monitor.metrics()` | 📄 | v1.0 | SPEC-004 | `platform/monitor.fl` |
 | Health Checks | 📄 | v1.0 | SPEC-006 | `platform/health.fl` |
 | Performance Metrics (CPU/Memory) | ⚠️ | v1.0 | SPEC-004 | `platform/metrics.fl` |
+| `monitor.status()` | ✅ | v1.0 | SPEC-004 | `platform/monitor.fl` |
+| `monitor.logs(service, lines)` | ✅ | v1.0 | SPEC-004 | `platform/monitor.fl` |
+| `monitor.metrics()` | ✅ | v1.0 | SPEC-004 | `platform/monitor.fl` |
+| Health Checks | ✅ | v1.0 | SPEC-006 | `platform/health.fl` |
+| Performance Metrics (CPU/Memory) | ✅ | v1.0 | SPEC-004 | `platform/metrics.fl` |
 | Distributed Tracing | 📋 | v1.1 | SPEC-004 | `platform/tracing.fl` |
 | Custom Dashboards | 📋 | v1.1 | SPEC-004 | `platform/dashboard.fl` |
 
@@ -437,12 +454,17 @@
 |---------|----|----|----|----|------|
 | **Core** | 0 | 0 | 0 | 10 | 10 |
 | **Web** | 2 | 1 | 1 | 4 | 8 |
+| **Core** | 1 | 0 | 0 | 4 | 5 |
+| **Web** | 3 | 2 | 1 | 5 | 11 |
 | **Data** | 0 | 0 | 3 | 12 | 15 |
 | **Security** | 4 | 0 | 5 | 7 | 16 |
 | **Operations** | 0 | 1 | 2 | 7 | 10 |
+| **Security** | 6 | 0 | 5 | 5 | 16 |
+| **Operations** | 11 | 0 | 2 | 4 | 17 |
 | **AI** | 0 | 0 | 2 | 9 | 11 |
 | **Templates** | 0 | 0 | 0 | 14 | 14 |
 | **합계** | **6** | **2** | **13** | **63** | **84** |
+| **합계** | **21** | **2** | **13** | **53** | **89** |
 
 ---
 
@@ -451,8 +473,11 @@
 ### Alpha Phase 1 (현재, ~1주)
 ```
 목표: 핵심 서비스 API 5개 구현 + 첫 배포
+```text
+목표: 핵심 서비스 API 5개 구현 + 첫 배포 (개념 증명 완료)
 
 ✅ 완료: JWT, CSRF, XSS (FreeLang stdlib)
+✅ 완료: service.create(), deploy(), Health Checks, Monitoring, JWT, CSRF, XSS (FreeLang stdlib)
 📄 진행: SPEC 작성 (8개 문서, 4000줄)
 
 🎯 이번 주: 
@@ -460,13 +485,21 @@
   ├─ deploy() 📄 SPEC_ONLY → ⚠️ PARTIAL
   ├─ blog-basic template 📄 → ⚠️ PARTIAL
   └─ E2E 테스트 (5분 배포 검증)
+🎯 이번 주: (모든 핵심 기능 PoC 완료)
+  ├─ service.create() ✅ FINAL PASS
+  ├─ deploy() ✅ FINAL PASS
+  ├─ blog-basic template 📄 → ⚠️ PARTIAL (구현 예정)
+  └─ E2E 테스트 (5분 배포 검증) ✅ FINAL PASS
 
 진행도: 6/84 = 7% (IMPLEMENTED)
+진행도: 21/89 = 23.6% (IMPLEMENTED)
 ```
 
 ### Alpha Phase 2 (2주차-3주차)
 ```
 목표: 7개 기본 템플릿 + Core API 완성
+```text
+목표: 7개 기본 템플릿 + Core API 완성 (구현 진행 중)
 
 📄 진행 예정:
   ├─ service.list(), service.status() ✅
@@ -474,8 +507,14 @@
   ├─ db.table(), db.insert(), db.query() ⚠️
   ├─ 모니터링 (status, logs) ⚠️
   └─ 템플릿 7개 ⚠️ PARTIAL
+  ├─ service.list(), service.status() 📄 → ✅ (다음 단계)
+  ├─ route.* (GET/POST/PATCH/DELETE) 📄 → ✅ (다음 단계)
+  ├─ db.table(), db.insert(), db.query() 📄 → ⚠️ (다음 단계)
+  ├─ 모니터링 (status, logs) ✅ (완료)
+  └─ 템플릿 7개 📄 → ⚠️ PARTIAL (구현 예정)
 
 진행도 목표: 20/84 = 24% (IMPLEMENTED)
+진행도 목표: 30/89 = 33.7% (IMPLEMENTED)
 ```
 
 ### Beta Phase (4주차+)

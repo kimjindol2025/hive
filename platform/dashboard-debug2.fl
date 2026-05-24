@@ -1,0 +1,7 @@
+;; 파라미터 구조 테스트: 1개 파라미터
+(defn route1 [$req]
+  (print "✅ route1 called with: " $req)
+  (server-html "<h1>Route1 Works!</h1>"))
+
+(print "Test 1: Single parameter ($req)")
+(server-start 40252 route1)

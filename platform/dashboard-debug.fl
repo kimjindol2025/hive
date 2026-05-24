@@ -1,0 +1,21 @@
+;; ============================================================
+;; STEP-010A Debug: Route Parameter Detection
+;; ============================================================
+
+(defn debug-route [$arg1 $arg2 $arg3 $arg4]
+  (print "✅ ROUTE CALLED")
+  (print "  arg1: " $arg1)
+  (print "  arg2: " $arg2)
+  (print "  arg3: " $arg3)
+  (print "  arg4: " $arg4)
+  (server-html "<h1>✅ Route Working!</h1><p>Check console for parameters</p>"))
+
+(print "")
+(print "===============================================")
+(print "🔧 Debug Dashboard (Parameter Check)")
+(print "===============================================")
+(print "📍 http://localhost:40252")
+(print "===============================================")
+(print "")
+
+(server-start 40252 debug-route)
