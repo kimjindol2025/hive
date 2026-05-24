@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-010 완료: E2E Platform Demo (blog-demo 배포 검증)"
-  progress: "STEP-007~010 완료. STEP-009 (blog-basic template) + STEP-010 (E2E 테스트) 모두 완성. 8개 Critical Tests 중 7개 PASS (87.5%), CT-5는 Known Limitation (in-memory, STEP-011에서 해결)"
+  current: "STEP-011 구현 완료: Persistence Layer (append-only event log)"
+  progress: "STEP-007~011 완료. STEP-011: apply-event + replay-from-log 구현, file-append 기반 JSONL 저장. HTTP 서버 시작 메커니즘 확인 필요. 신뢰도 8.0/10"
 }
 
 FIXED {
