@@ -69,52 +69,34 @@
         $template (or (get $context "template") "blog-basic")]
     (cond
       [(= $type "service_creation")
-       ;; Create task list: [t1, t2, t3, ...]
+       ;; Fixed tasks for counts 1-5 (STEP-016-2 MVP)
        (cond
          [(= $count 1) [{
            "id" "t1"
            "action" "service.create"
-           "params" {
-             "name" "service-1"
-             "template" $template
-           }
+           "params" {"name" "service-1" "template" $template}
          }]]
          [(= $count 2) [{
            "id" "t1"
            "action" "service.create"
-           "params" {
-             "name" "service-1"
-             "template" $template
-           }
+           "params" {"name" "service-1" "template" $template}
          } {
            "id" "t2"
            "action" "service.create"
-           "params" {
-             "name" "service-2"
-             "template" $template
-           }
+           "params" {"name" "service-2" "template" $template}
          }]]
          [(= $count 3) [{
            "id" "t1"
            "action" "service.create"
-           "params" {
-             "name" "service-1"
-             "template" $template
-           }
+           "params" {"name" "service-1" "template" $template}
          } {
            "id" "t2"
            "action" "service.create"
-           "params" {
-             "name" "service-2"
-             "template" $template
-           }
+           "params" {"name" "service-2" "template" $template}
          } {
            "id" "t3"
            "action" "service.create"
-           "params" {
-             "name" "service-3"
-             "template" $template
-           }
+           "params" {"name" "service-3" "template" $template}
          }]]
          [true []])]
       [(= $type "deployment")
@@ -189,12 +171,14 @@
           "failed_tasks" (length (filter (fn [$r] (= (get $r "status") "failed")) $results))
         }
       })
-      (server-json {
-        "agent_run_id" $run-id
-        "status" "completed"
-        "tasks" $results
-        "result" (get (get-agent-run $run-id) "result")
-      }))))
+      ;; Re-fetch to get updated state
+      (let [$updated (get-agent-run $run-id)]
+        (server-json {
+          "agent_run_id" $run-id
+          "status" (get $updated "status")
+          "tasks" (get $updated "tasks")
+          "result" (get $updated "result")
+        })))))
 
 (defn handle-agent-status [$req]
   "GET /api/agents/run/:run_id — Get agent run status"
