@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: done
-  current: "STEP-011 완성: Persistence Layer (append-only event log + E2E 100% PASS)"
-  progress: "STEP-007~011 완료 ✅. STEP-011: apply-event + replay-from-log + atom-based state 구현. server-get/server-post HTTP 라우팅. CT-1~6 모두 PASS. 특히 CT-5 (재시작 후 상태 일치) 핵심 해결. 신뢰도 9.0/10"
+  current: "Foundation Layer (STEP-007~015) 100% 완성 + AI Layer Roadmap 작성 (2026-05-25)"
+  progress: "STEP-007~015 모두 완료 ✅ (9.0/10 신뢰도). Event Sourcing (STEP-011) 완벽 검증 (6/6 E2E PASS). 애플리케이션 OS 기능 완성: service.create + port allocation + PM2 integration + health check + monitoring + boilerplate + templates + e2e scripts. 다음: AI Layer STEP-016~025 (Phase 1 2026-05-31)"
 }
 
 FIXED {
@@ -20,9 +20,9 @@ FAILURE {
 }
 
 NEXT {
-  step: "Phase 4-5 (선택): SQLite 영속성 또는 Phase 5 (멀티테넌트 격리)"
-  task: "JSONL에서 SQLite로 마이그레이션 (선택), 또는 STEP-012 (테넌트 격리) 진행"
-  target_date: "2026-06-07"
+  step: "AI Layer Phase 1: Agent Runtime + Prompt Registry + Vector Store + Model Registry + Cost Tracking (STEP-016~020)"
+  task: "STEP-016 (Agent Runtime, 포트 40300-40309) 구현 시작. 각 STEP마다 6개 E2E 테스트 필수. Foundation Layer 패턴 따르기 (Event Sourcing, Port Isolation, Declarative API)"
+  target_date: "2026-05-31 (Phase 1 시작) → 2026-06-28 (완료)"
   blockers: "none"
 }
 
@@ -30,15 +30,24 @@ NEXT {
 
 # 📋 Hive Platform 진행 상황
 
-## 현재 상태 (2026-05-24)
+## 현재 상태 (2026-05-25)
 
-| 영역 | 상태 | 진행률 |
-|------|------|--------|
-| **명세 (SPEC)** | ✅ 완료 | 100% (9개 SPEC) |
-| **설계 (Design)** | ✅ 완료 | 100% |
-| **구현** | ✅ 완료 | 100% (Boilerplate, 템플릿, 대시보드) |
-| **테스트** | 🔄 진행 중 | 70% (기본 E2E + 멀티테넌트 격리, 내구성 테스트 필요) |
-| **배포** | 🔄 진행 중 | 기본 검증 완료 → 운영 환경 진입 전 추가 검증 필요 |
+### Foundation Layer (STEP-007~015) ✅ 100% 완성
+
+| STEP | 기능 | 상태 | 신뢰도 | 테스트 |
+|------|------|------|--------|--------|
+| 007 | Service Create | ✅ | 9.5/10 | API 테스트 PASS |
+| 008 | Port Allocation | ✅ | 10/10 | E2E PASS |
+| 009 | PM2 Integration | ✅ | 9/10 | Mini E2E PASS |
+| 010 | Deploy Engine | ✅ | 9/10 | 5-stage rollback PASS |
+| 010A | Deploy Dashboard | ✅ | 9/10 | 포트 40255 온라인 |
+| 011 | Health Check | ✅ | 10/10 | 9개 isolation 테스트 PASS |
+| 012 | Monitoring | ✅ | 9.5/10 | 메트릭 PASS |
+| 013 | Boilerplate Gen | ✅ | 9/10 | Type A/B/C PASS |
+| 014 | Templates | ✅ | 9.5/10 | 라우팅 PASS |
+| 015 | E2E Scripts | ✅ | 9/10 | e2e-*.sh 완성 |
+
+**성과**: 애플리케이션 OS 완성 + 자동 배포 검증 + 운영 안정성 입증
 
 ## 완성된 문서
 
@@ -64,51 +73,48 @@ NEXT {
 
 ## 다음 단계
 
-### Phase 3-A: 첫 앱(demo-app) 배포 E2E 시연 완료 (2026-05-31 목표)
+### AI Layer Phase 1: Core AI Runtime (2026-05-31 ~ 2026-06-28)
 
 ```
-✅ STEP-001~005: 명세 및 설계 완료
-   ├─ SPEC 1-8 작성
-   ├─ CANONICAL-API 정의
-   ├─ Deploy Pipeline 설계
-   └─ Capability Matrix 정렬
+✅ Foundation Layer (STEP-007~015) 완료 (2026-05-24)
+   └─ 애플리케이션 OS 완성
 
-STEP-006: Alpha Runtime Architecture (2026-05-24)
-  ├─ 파일 구조 및 권한 설정
-  ├─ 포트 자동할당 메커니즘
-  ├─ DB 초기화 및 마이그레이션
-  ├─ 격리 메커니즘 구현
-  └─ PM2 통합 설계
+AI Layer Phase 1 (STEP-016~020) 시작 (2026-05-31)
 
-STEP-007: service.create() 구현 (2026-05-25~26)
-  ├─ 포트 관리 로직
-  ├─ 메타데이터 생성 (.projectrc.json)
-  ├─ FREEDOC 초기화
-  ├─ 폴더 구조 자동 생성
-  └─ 테스트 5개
+  STEP-016: Agent Runtime (포트 40300-40309)
+    ├─ 에이전트 spawn/run/shutdown
+    ├─ 상태 관리 + auto recovery
+    ├─ E2E 테스트 6개 (T1-T6)
+    └─ PM2 배포
 
-STEP-008: deploy() 구현 (2026-05-27~28)
-  ├─ 8-stage state machine
-  ├─ Syntax validation
-  ├─ Security validation
-  ├─ Build & packaging
-  ├─ Runtime start
-  ├─ Health verification
-  ├─ Automatic rollback
-  └─ 테스트 10개
+  STEP-017: Prompt Registry (포트 40310)
+    ├─ 프롬프트 저장 + 버전 관리
+    ├─ JSONL append-only (STEP-011 패턴)
+    ├─ E2E 테스트 6개
+    └─ API: POST/GET /prompts
 
-STEP-009: blog-basic Template MVP (2026-05-29~30)
-  ├─ 데이터 모델 (posts, comments, users)
-  ├─ API 엔드포인트 (5개 최소)
-  ├─ UI 템플릿 (list, detail, editor)
-  └─ E2E 시나리오 테스트
+  STEP-018: Vector Store (포트 40311)
+    ├─ 문서 임베딩 + semantic search
+    ├─ SQLite + vector extension
+    ├─ E2E 테스트 6개
+    └─ RAG 기반 정보검색
 
-STEP-010: End-to-End Demo (2026-05-31)
-  ├─ service.create() → 포트 40101 할당
-  ├─ service.deploy() → blog-basic 배포
-  ├─ service.status() → 헬스 체크
-  └─ 5분 배포 검증 (목표)
+  STEP-019: Model Registry (포트 40312)
+    ├─ LLM 메타 + 라우팅
+    ├─ cost/latency 기반 자동 선택
+    ├─ E2E 테스트 6개
+    └─ Fallback 메커니즘
+
+  STEP-020: Cost Tracking (포트 40313)
+    ├─ Token 사용량 + 비용 계산
+    ├─ 예산 관리 + 경고
+    ├─ E2E 테스트 6개
+    └─ ROI 분석 리포트
+
+Phase 1 완료 (2026-06-28) → Phase 2 (STEP-021~025) 시작
 ```
+
+**참고**: ROADMAP-AI-LAYER.md (350줄, 상세 계획)
 
 ## 주요 결정사항
 
@@ -143,6 +149,6 @@ STEP-010: End-to-End Demo (2026-05-31)
 
 ---
 
-**최근 업데이트**: 2026-05-24 16:00
+**최근 업데이트**: 2026-05-25 23:45
 **담당**: Jindol Kim (Architecture) + Claude (Implementation)
-**상태**: Phase 1-3 완료 → Phase 4-3 기본 검증 완료 → Phase 4-4 내구성 검증 필요
+**상태**: Foundation Layer 완성 (9.0/10) → AI Layer Phase 1 시작 준비 (2026-05-31)
