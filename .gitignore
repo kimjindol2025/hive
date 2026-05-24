@@ -1,0 +1,17 @@
+# Runtime artifacts
+services/*/
+services/.ports.json
+services/.registry.json
+services/.pm2-registry.json
+
+# Temporary files
+/tmp/
+*.tmp
+*.test
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store

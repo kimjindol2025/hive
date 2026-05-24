@@ -8,13 +8,14 @@
 (define PORTS_DIR (or (fl-env-get "HIVE_SERVICES_DIR") "./services"))
 (define PORTS_REGISTRY (str PORTS_DIR "/.ports.json"))
 (define COOLDOWN_SECS 300)
+(define DEBUG_PORT (or (fl-env-get "DEBUG_PORT") false))
 
 ;; ==================== PORT REGISTRY OPERATIONS ====================
 
 (defn ports-read []
   "Read port registry from disk"
   (try
-    (if (file_exists PORTS_REGISTRY)
+    (if (file-exists? PORTS_REGISTRY)
       (let [content (file-read PORTS_REGISTRY)]
         (json-parse content))
       {})
@@ -53,23 +54,23 @@
 
 (defn port.allocate [service-name]
   "Allocate next available port"
-  (print "[PORT] allocate start: service=" service-name)
+  (if DEBUG_PORT (print "[PORT] allocate start: service=" service-name))
   (if (or (nil? service-name) (= (length service-name) 0))
     (throw {:error "PORT_INVALID_SERVICE_NAME"
             :message "Service name required"
             :app_name service-name}))
 
-  (print "[PORT] reading registry...")
+  (if DEBUG_PORT (print "[PORT] reading registry..."))
   (let [registry (ports-read)
-        _ (print "[PORT] registry read success, entries=" (length registry))]
-    (print "[PORT] finding available port in range " PORT_MIN "-" PORT_MAX "...")
+        _ (if DEBUG_PORT (print "[PORT] registry read success, entries=" (length registry)))]
+    (if DEBUG_PORT (print "[PORT] finding available port in range " PORT_MIN "-" PORT_MAX "..."))
     (let [port (first
           (filter (fn [p] (port-is-available? p registry))
                   (range PORT_MIN (+ PORT_MAX 1))))]
       (if (nil? port)
         (throw {:error "PORT_RANGE_EXHAUSTED"
                 :message (str "No ports available in " PORT_MIN "-" PORT_MAX)
-                :service service-name})
+                :app_name service-name})
         (let [entry {
                 "service" service-name
                 "status" "allocated"
@@ -77,9 +78,9 @@
               }
               updated (assoc registry (str port) entry)]
           (do
-            (print "[PORT] writing registry for port " port "...")
+            (if DEBUG_PORT (print "[PORT] writing registry for port " port "..."))
             (ports-write updated)
-            (print "[PORT] allocate success: port=" port)
+            (if DEBUG_PORT (print "[PORT] allocate success: port=" port))
             {
               "port" port
               "service" service-name
