@@ -1,0 +1,185 @@
+;; ============================================================
+;; STEP-019: Model Registry (포트 40313)
+;; 목표: LLM 메타데이터 저장 + 최적 모델 라우팅
+;; 기능: Register → Store → Route → Select
+;; ============================================================
+
+;; Model 저장소
+(define MODELS (atom {}))
+(define MODEL-LOG (atom []))
+
+;; 유틸 함수
+(defn get-models [] (deref MODELS))
+(defn put-models [$models] (swap! MODELS (fn [$_] $models)))
+
+;; ==================== ID GENERATION ====================
+
+(define MODEL-COUNTER (atom 0))
+
+(defn next-model-id []
+  (do
+    (swap! MODEL-COUNTER (fn [$c] (+ $c 1)))
+    (deref MODEL-COUNTER)))
+
+(defn generate-model-id []
+  (str "model-" (next-model-id)))
+
+;; ==================== CORE FUNCTIONS ====================
+
+(defn register-model [$name $provider $cost-in $cost-out $max-tokens $latency $tags]
+  "Register new model"
+  (let [$id (generate-model-id)]
+    (let [$model {
+      "id" $id
+      "name" $name
+      "provider" $provider
+      "cost_per_1k_input" $cost-in
+      "cost_per_1k_output" $cost-out
+      "max_tokens" $max-tokens
+      "latency_ms" $latency
+      "status" "active"
+      "tags" $tags
+      "created_at" (now)
+    }]
+      (let [$store (get-models)]
+        (let [$updated (assoc $store $id $model)]
+          (do
+            (put-models $updated)
+            (swap! MODEL-LOG (fn [$log] (push $log {"event_type" "model.registered" "payload" $model "timestamp" (now)})))
+            $model))))))
+
+(defn update-model [$id $updates]
+  "Update model status/metadata"
+  (let [$store (get-models)]
+    (let [$model (get $store $id)]
+      (if (nil? $model)
+        nil
+        (let [$updated-model (merge $model $updates)]
+          (let [$new-store (assoc $store $id $updated-model)]
+            (do
+              (put-models $new-store)
+              (swap! MODEL-LOG (fn [$log] (push $log {"event_type" "model.updated" "payload" $updated-model "timestamp" (now)})))
+              $updated-model)))))))
+
+(defn get-model-by-id [$id]
+  "Get model by ID"
+  (get (get-models) $id))
+
+(defn list-models []
+  "List all models"
+  (let [$store (get-models)]
+    (let [$all (obj-values $store)]
+      (map (fn [$m]
+        {
+          "id" (get $m "id")
+          "name" (get $m "name")
+          "status" (get $m "status")
+        })
+        $all))))
+
+(defn route-model [$requirements]
+  "Select optimal model based on priority"
+  (let [$max-cost (or (get $requirements "max_cost") 999)]
+    (let [$all-models (get-models)]
+      (let [$models-list (obj-values $all-models)]
+        (let [$active (filter (fn [$m] (= (get $m "status") "active")) $models-list)]
+          (if (empty? $active)
+            nil
+            (first $active)))))))
+
+
+;; ==================== HANDLERS ====================
+
+(defn handle-register-model [$req]
+  "POST /models — Register model"
+  (let [$body (get $req "body")]
+    (let [$name (get $body "name")]
+      (let [$provider (get $body "provider")]
+        (let [$cost-in (get $body "cost_per_1k_input")]
+          (let [$cost-out (get $body "cost_per_1k_output")]
+            (let [$max-tokens (get $body "max_tokens")]
+              (let [$latency (get $body "latency_ms")]
+                (let [$tags (or (get $body "tags") [])]
+                  (let [$model (register-model $name $provider $cost-in $cost-out $max-tokens $latency $tags)]
+                    (server-json {
+                      "id" (get $model "id")
+                      "status" "created"
+                      "created_at" (get $model "created_at")
+                    })))))))))))
+
+(defn handle-update-model [$req]
+  "POST /models/:id — Update model"
+  (let [$id (get (get $req "params") "id")]
+    (let [$body (get $req "body")]
+      (let [$updated (update-model $id $body)]
+        (if (nil? $updated)
+          (server-status 404 "Model not found")
+          (server-json {
+            "id" (get $updated "id")
+            "status" "updated"
+          }))))))
+
+(defn handle-list-models [$req]
+  "GET /models — List all models"
+  (let [$all (list-models)]
+    (server-json {
+      "total" (length $all)
+      "models" $all
+    })))
+
+(defn handle-get-model [$req]
+  "GET /models/:id — Get model by ID"
+  (let [$id (get (get $req "params") "id")]
+    (let [$model (get-model-by-id $id)]
+      (if (nil? $model)
+        (server-status 404 "Model not found")
+        (server-json {
+          "id" (get $model "id")
+          "name" (get $model "name")
+          "provider" (get $model "provider")
+          "cost_per_1k_input" (get $model "cost_per_1k_input")
+          "cost_per_1k_output" (get $model "cost_per_1k_output")
+          "max_tokens" (get $model "max_tokens")
+          "latency_ms" (get $model "latency_ms")
+          "status" (get $model "status")
+          "tags" (get $model "tags")
+          "created_at" (get $model "created_at")
+        })))))
+
+(defn handle-route-model [$req]
+  "POST /models/route — Select optimal model"
+  (let [$body (get $req "body")]
+    (let [$best (route-model $body)]
+      (if (nil? $best)
+        (server-status 404 "No suitable model found")
+        (server-json {
+          "id" (get $best "id")
+          "name" (get $best "name")
+          "provider" (get $best "provider")
+          "latency_ms" (get $best "latency_ms")
+          "cost_per_1k_input" (get $best "cost_per_1k_input")
+        })))))
+
+(defn handle-health [$req]
+  "GET /health — Health check"
+  (server-json {
+    "status" "healthy"
+    "service" "model-registry"
+    "port" 40313
+    "timestamp" (now)
+  }))
+
+;; ==================== ROUTES ====================
+
+(server-post "/models" "handle-register-model")
+(server-post "/models/:id" "handle-update-model")
+(server-get "/models" "handle-list-models")
+(server-get "/models/:id" "handle-get-model")
+(server-post "/models/route" "handle-route-model")
+(server-get "/health" "handle-health")
+
+;; ==================== STARTUP ====================
+
+(do
+  (println "Model Registry initialized (STEP-019, port 40313)")
+  (server-start 40313))

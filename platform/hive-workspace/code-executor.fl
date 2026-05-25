@@ -21,9 +21,9 @@
   "세션 경로 검증"
   (let [$path (str WORKSPACE-BASE "/" $session-id)]
     (if (or
-      (str-contains? $session-id "..")
-      (str-contains? $session-id "/")
-      (not (str-contains? $path WORKSPACE-BASE))
+      (str-contains $session-id "..")
+      (str-contains $session-id "/")
+      (not (str-contains $path WORKSPACE-BASE))
     )
       nil
       $path)))
@@ -36,7 +36,7 @@
     "eval"            ;; 동적 eval 금지
     "require"         ;; require 금지
   ]]
-    (if (any? (fn [$pattern] (str-contains? $code $pattern)) $forbidden)
+    (if (any? (fn [$pattern] (str-contains $code $pattern)) $forbidden)
       false
       true)))
 
@@ -91,11 +91,11 @@
                   (let [$session-logs (or (get $logs $session-id) [])]
                     (assoc $logs $session-id
                       (take MAX-LOG-SIZE
-                        (cons {
+                        (concat [{
                           "code_preview" (str-slice $code 0 100)
                           "output_preview" (str-slice $output 0 200)
                           "timestamp" $timestamp
-                        } $session-logs))))))
+                        }] $session-logs)))))))
 
               ;; 정리 파일 삭제
               (shell-exec-stdout (str "rm -f " $code-file " " $output-file " " $path "/exit-code.txt"))
@@ -181,9 +181,10 @@
     "version" "0.1.0"
     "status" "healthy"
     "active_sessions" (length (keys (deref EXECUTION-LOG)))
-    "total_executions" (reduce (fn [$acc $logs] (+ $acc (length (get $logs 1))))
+    "total_executions" (reduce (fn [$acc $k]
+                        (+ $acc (length (get (deref EXECUTION-LOG) $k))))
                         0
-                        (deref EXECUTION-LOG))
+                        (keys (deref EXECUTION-LOG)))
     "max_execution_time" (str MAX-EXECUTION-TIME " seconds")
     "workspace_base" WORKSPACE-BASE
   }))

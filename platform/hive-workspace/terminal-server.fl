@@ -22,7 +22,7 @@
     (try-catch
       (let [
         ;; 보안: 경로 검증
-        $safe-path (if (str-contains? $path "..")
+        $safe-path (if (str-contains $path "..")
           nil
           $path)
       ]
@@ -43,11 +43,11 @@
                 (let [$session-logs (or (get $logs $session-id) [])]
                   (assoc $logs $session-id
                     (take MAX-LOG-SIZE
-                      (cons {
+                      (concat [{
                         "command" $command
                         "output_preview" (str-slice $output 0 200)
                         "timestamp" $timestamp
-                      } $session-logs))))))
+                      }] $session-logs)))))))
 
             {
               "success" true
@@ -108,20 +108,17 @@
 (defn validate-session [$session-id]
   "세션이 존재하는지 확인"
   (let [$path (str WORKSPACE-BASE "/" $session-id)]
-    (try-catch
-      (do
-        (shell-exec-stdout (str "test -d " $path))
-        {
-          "success" true
-          "exists" true
-          "path" $path
-        })
-      (catch [$e]
-        {
-          "success" false
-          "exists" false
-          "error" (str "Session not found: " $session-id)
-        }))))
+    (if (str-contains (shell-exec-stdout (str "ls -ld " $path " 2>/dev/null || echo ''")) "session")
+      {
+        "success" true
+        "exists" true
+        "path" $path
+      }
+      {
+        "success" false
+        "exists" false
+        "error" (str "Session not found: " $session-id)
+      })))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 5. HTTP API 엔드포인트
