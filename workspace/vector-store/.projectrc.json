@@ -1,0 +1,14 @@
+{
+  "name": "vector-store",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "in_progress",
+  "description": "AI Memory Layer — SQLite 기반 Vector Store (Phase 1: keyword search)",
+  "ports": [45004],
+  "dependencies": ["workspace-manager:45001"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

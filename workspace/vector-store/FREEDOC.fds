@@ -1,0 +1,65 @@
+version: 2
+
+POSITION {
+  status: in_progress
+  current: "STEP-018 Vector Store — SQLite 기반 AI Memory Layer 구현 중"
+}
+
+FIXED {
+  port: 45004
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Vector Store"
+  layer: 3
+}
+
+MILESTONE {
+  completed: "설계 완료 (API 6개, Session Isolation 명세)"
+  pending: "server.fl 구현 + E2E 테스트 6/6 PASS"
+  estimate: "1.5h"
+}
+
+FAILURE {
+  cause: "없음"
+  fix: "설계 단계"
+}
+
+NEXT {
+  task: "server.fl 작성 → E2E 테스트 실행"
+  estimate: "1.5h"
+}
+
+---
+
+# STEP-018: Vector Store
+
+## 목표
+AI Runtime의 Memory Layer 추가 → Session Context 메모리 저장/검색 기능
+
+## 기술
+- SQLite 3 (embedded DB)
+- Phase 1: keyword search (embedding=null 허용)
+- Phase 2: embedding 기반 semantic search (향후)
+
+## API (6개)
+1. POST /api/vector/create — 문서 저장
+2. GET /api/vector?id=... — 단건 조회
+3. POST /api/vector/search — 검색
+4. DELETE /api/vector?id=... — 삭제
+5. GET /api/vectors?session_id=... — 목록 조회
+6. GET /api/status — 헬스 체크
+
+## 핵심 검증
+- T5: Session Isolation (session-A 저장 → session-B 검색 → 미노출)
+
+## 데이터
+```sql
+CREATE TABLE vectors (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  tags TEXT DEFAULT '[]',
+  embedding TEXT DEFAULT NULL,
+  created_at INTEGER
+)
+```

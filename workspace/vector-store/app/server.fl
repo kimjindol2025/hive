@@ -1,0 +1,106 @@
+;; FreeLang v11 Vector Store
+;; STEP-018: AI Memory Layer (SQLite + keyword search)
+
+(define DB {:type "sqlite" :path "/tmp/vector-store.sqlite"})
+
+;; 테이블 초기화 (서버 시작 시 한 번)
+(try
+  (db-exec DB "CREATE TABLE IF NOT EXISTS vectors (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, text TEXT NOT NULL, tags TEXT DEFAULT '[]', embedding TEXT DEFAULT NULL, created_at INTEGER NOT NULL)" [])
+  (catch error nil))
+(try
+  (db-exec DB "CREATE INDEX IF NOT EXISTS idx_session_id ON vectors(session_id)" [])
+  (catch error nil))
+
+(defn create-vector [$req]
+  (try
+    (let [body (get $req "body")
+          session-id (get body "session_id")
+          text (get body "text")
+          tags (get body "tags")
+          id (str "vec_" (rand-int 999999999))
+          tags-json (json-stringify (if tags tags []))
+          now (now-ms)]
+      (db-exec DB "INSERT INTO vectors (id, session_id, text, tags, embedding, created_at) VALUES (?, ?, ?, ?, NULL, ?)"
+               [id session-id text tags-json now])
+      (server-json {"status" "ok" "data" {"id" id "session_id" session-id "created_at" now}}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "CREATE_ERROR"} 500))))
+
+(defn get-vector [$id]
+  (try
+    (let [results (db-query DB "SELECT * FROM vectors WHERE id = ? LIMIT 1" [$id])]
+      (if (> (length results) 0)
+        (let [row (get results 0)]
+          (server-json {"status" "ok" "data" row}))
+        (server-json {"error" "Vector not found" "code" "NOT_FOUND"} 404)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+(defn search-vectors [$req]
+  (try
+    (let [body (get $req "body")
+          session-id (get body "session_id")
+          query (get body "query")
+          like-pattern (str "%" query "%")]
+      (if (and session-id query)
+        (let [results (db-query DB "SELECT id, session_id, text, tags, created_at FROM vectors WHERE session_id = ? AND text LIKE ? LIMIT 10"
+                               [session-id like-pattern])]
+          (server-json {"status" "ok" "data" results}))
+        (server-json {"error" "Missing session_id or query" "code" "BAD_REQUEST"} 400)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "SEARCH_ERROR"} 500))))
+
+(defn delete-vector [$id]
+  (try
+    (do
+      (db-exec DB "DELETE FROM vectors WHERE id = ?" [$id])
+      (server-json {"status" "ok"}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "DELETE_ERROR"} 500))))
+
+(defn list-vectors [$session-id]
+  (try
+    (if $session-id
+      (let [results (db-query DB "SELECT id, session_id, text, tags, created_at FROM vectors WHERE session_id = ? ORDER BY created_at DESC LIMIT 100" [$session-id])]
+        (server-json {"status" "ok" "data" results}))
+      (server-json {"error" "Missing session_id" "code" "BAD_REQUEST"} 400))
+    (catch error
+      (server-json {"error" (get error "message") "code" "LIST_ERROR"} 500))))
+
+(defn handle-post [$req]
+  (let [path (get $req "path")]
+    (cond
+      (= path "/api/vector/create") (create-vector $req)
+      (= path "/api/vector/search") (search-vectors $req)
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")]
+    (cond
+      (= path "/api/status")
+      (server-json {"status" "healthy"
+                    "service" "vector-store"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/vector")
+      (let [id (if query (get query "id") nil)]
+        (if id
+          (get-vector id)
+          (server-json {"error" "Missing id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/vectors")
+      (let [session-id (if query (get query "session_id") nil)]
+        (list-vectors session-id))
+
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(server-post "/api/vector/create" create-vector)
+(server-post "/api/vector/search" search-vectors)
+(server-get "/api/status" handle-get)
+(server-get "/api/vector" handle-get)
+(server-get "/api/vectors" handle-get)
+
+(server-start 45004)
+(println "✅ vector-store on :45004")
