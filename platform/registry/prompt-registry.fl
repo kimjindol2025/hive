@@ -7,6 +7,7 @@
 ;; Prompt 저장소 (STORE에서 prompts 관리)
 (define PROMPTS (atom {}))
 (define PROMPT-LOG (atom []))
+(define EVENT-LOG-FILE "/home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/registry/data/prompts.jsonl")
 
 ;; 유틸 함수
 (defn get-prompts [] (deref PROMPTS))
@@ -40,9 +41,21 @@
       [true $store])))
 
 (defn log-prompt-event [$event-type $payload]
-  "Log event to memory (STEP-017 MVP)"
+  "Log event to memory and file (STEP-017-2)"
   (let [$event {"event_type" $event-type "payload" $payload "timestamp" (now)}]
-    (swap! PROMPT-LOG (fn [$log] (push $log $event)))))
+    (do
+      (swap! PROMPT-LOG (fn [$log] (push $log $event)))
+      (file-append EVENT-LOG-FILE (str (json-stringify $event) "\n")))))
+
+(defn replay-from-log []
+  "Replay JSONL events to reconstruct state (STEP-011 pattern)"
+  (if (not (file-exists EVENT-LOG-FILE))
+    {}
+    (let [$raw (file-read EVENT-LOG-FILE)
+          $lines (filter (fn [$l] (not (= $l ""))) (str-split $raw "\n"))
+          $events (map (fn [$l] (json-parse $l)) $lines)
+          $store (reduce apply-event {} $events)]
+      $store)))
 
 ;; ==================== CORE FUNCTIONS ====================
 
@@ -193,6 +206,6 @@
 ;; ==================== STARTUP ====================
 
 (do
-  (put-prompts {})
-  (println "Prompt Registry initialized (STEP-017)")
+  (put-prompts (replay-from-log))
+  (println "Prompt Registry initialized (STEP-017-2, with JSONL persistence)")
   (server-start 40310))
