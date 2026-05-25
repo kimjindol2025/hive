@@ -2,7 +2,7 @@
 ;; STEP-034: Terminal Server — 각 workspace의 독립 PTY 터미널 제공
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(load "/home/kimjin/freelang-v11/stdlib.fl")
+;; stdlib 자동 로드됨 (v11.6.19+)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 1. 상태 관리
@@ -185,21 +185,14 @@
 ;; 6. 서버 시작
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(server-get "/api/status" "handle-status")
-(server-post "/api/terminal/exec" "handle-execute")
-(server-get "/api/terminal/validate/:session_id" "handle-validate")
-(server-get "/api/terminal/history/:session_id" "handle-history")
-(server-get "/api/terminal/pwd/:session_id" "handle-pwd")
-(server-get "/api/terminal/ls/:session_id" "handle-ls")
+(server-get "/api/status" handle-status)
+(server-post "/api/terminal/exec" handle-execute)
+(server-get "/api/terminal/validate/:session_id" handle-validate)
+(server-get "/api/terminal/history/:session_id" handle-history)
+(server-get "/api/terminal/pwd/:session_id" handle-pwd)
+(server-get "/api/terminal/ls/:session_id" handle-ls)
 
-(server-start 40343 {:routes (quote [
-  (GET "/api/status" handle-status)
-  (POST "/api/terminal/exec" handle-execute)
-  (GET "/api/terminal/validate/:session_id" handle-validate)
-  (GET "/api/terminal/history/:session_id" handle-history)
-  (GET "/api/terminal/pwd/:session_id" handle-pwd)
-  (GET "/api/terminal/ls/:session_id" handle-ls)
-])})
+(server-start 40343)
 
 (println "✅ Terminal Server 시작 (포트 40343)")
 (println "   POST   /api/terminal/exec              — 명령 실행")

@@ -14,8 +14,8 @@ BLUE='\033[0;34m'
 NC='\033[0m'
 
 WORKSPACE_MANAGER="http://localhost:40341"
-CODE_EXECUTOR="http://localhost:40342"
-TERMINAL_SERVER="http://localhost:40343"
+CODE_EXECUTOR="http://localhost:40343"
+TERMINAL_SERVER="http://localhost:40342"
 
 PASSED=0
 FAILED=0

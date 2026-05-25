@@ -2,7 +2,7 @@
 ;; STEP-032: Workspace Manager — 각 Claude 세션별 격리된 작업 공간 할당
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(load "/home/kimjin/freelang-v11/stdlib.fl")
+;; stdlib 자동 로드됨 (v11.6.19+)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 1. 상태 관리 (세션 저장소)
@@ -202,19 +202,13 @@
 ;; 6. 서버 시작
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
-(server-get "/api/status" "handle-status")
-(server-post "/api/workspace/create" "handle-create-workspace")
-(server-get "/api/workspace/:session_id" "handle-get-workspace")
-(server-get "/api/workspaces" "handle-list-workspaces")
-(server-delete "/api/workspace/:session_id" "handle-delete-workspace")
+(server-get "/api/status" handle-status)
+(server-post "/api/workspace/create" handle-create-workspace)
+(server-get "/api/workspace/:session_id" handle-get-workspace)
+(server-get "/api/workspaces" handle-list-workspaces)
+(server-delete "/api/workspace/:session_id" handle-delete-workspace)
 
-(server-start 40341 {:routes (quote [
-  (GET "/api/status" handle-status)
-  (POST "/api/workspace/create" handle-create-workspace)
-  (GET "/api/workspace/:session_id" handle-get-workspace)
-  (GET "/api/workspaces" handle-list-workspaces)
-  (DELETE "/api/workspace/:session_id" handle-delete-workspace)
-])})
+(server-start 40341)
 
 (println "✅ Workspace Manager 시작 (포트 40341)")
 (println "   POST   /api/workspace/create     — 새 workspace 생성")
