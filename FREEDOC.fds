@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-016 Agent Runtime (6.5/10, STEP-016-2 진행 예정)"
-  progress: "Foundation Layer ✅ (95%). STEP-016-1 완료 (6.5/10, CT-3 PASS). 커버리지: Foundation 95% + Phase1 40% + Phase4-5 5%. HIVE-COVERAGE-ANALYSIS.md 작성 완료. 다음: STEP-016-2 (3시간) → STEP-017~020 구현"
+  current: "STEP-017 Prompt Registry (설계 단계)"
+  progress: "Foundation Layer ✅ (100%). STEP-016 완료 (9.0/10, CT-1~6 모두 PASS). 커버리지: Foundation 100% + Phase1 30% + Phase4-5 5%. 다음: STEP-017 Prompt Registry (포트 40310) → STEP-018~020 (벡터/모델/비용 추적)"
 }
 
 FIXED {
