@@ -1,0 +1,14 @@
+{
+  "name": "execution-trace",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "done",
+  "description": "Execution Trace Layer — 관측 가능한 AI Runtime (trace_id + parent_event_id)",
+  "ports": [45008],
+  "dependencies": ["inference-engine:45007", "cost-tracking:45006", "model-registry:45005", "vector-store:45004"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

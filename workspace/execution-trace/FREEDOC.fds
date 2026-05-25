@@ -1,0 +1,78 @@
+version: 2
+
+POSITION {
+  status: done
+  current: "STEP-022 Execution Trace Layer 완료 (6/6 E2E PASS)"
+}
+
+FIXED {
+  port: 45008
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "Observability Layer - Execution Trace"
+  layer: 7
+}
+
+MILESTONE {
+  completed: "설계 완료 (trace_id + parent_event_id + 6 API) + server.fl 구현 + E2E 테스트 6/6 PASS"
+  pending: "없음"
+  estimate: "완료"
+}
+
+FAILURE {
+  cause: "없음"
+  fix: "설계 단계"
+}
+
+NEXT {
+  task: "server.fl 작성 → E2E 테스트 실행"
+  estimate: "3h30m"
+}
+
+---
+
+# STEP-022: Execution Trace Layer
+
+## 목표
+AI Runtime의 모든 요청 경로 추적 → 분산 추적(Distributed Tracing) 기반 구축
+
+## 기술
+- SQLite 3 (trace 저장)
+- trace_id: 전체 요청 식별
+- parent_event_id: 계층 구조 표현
+- 이벤트 기반 로깅
+
+## API (6개)
+1. POST /api/event/record — 이벤트 기록
+2. GET /api/trace/:trace_id — Trace 전체 조회
+3. GET /api/trace/:trace_id/timeline — 시간순 이벤트
+4. GET /api/trace/:trace_id/cost — 비용 할당
+5. GET /api/traces/session/:session_id — 세션별 traces
+6. GET /api/status — 헬스 체크
+
+## 특징
+- trace_id 기반 전체 경로 추적
+- parent_event_id로 계층 구조 표현
+- 비용 할당 + 서비스별 분류
+- 시간 기반 분석
+
+## 데이터
+```sql
+events (
+  event_id TEXT PRIMARY KEY,
+  trace_id TEXT NOT NULL,
+  parent_event_id TEXT,
+  session_id TEXT NOT NULL,
+  service TEXT,
+  action TEXT,
+  level TEXT,
+  message TEXT,
+  timestamp INTEGER,
+  duration_ms INTEGER,
+  cost REAL,
+  status TEXT DEFAULT 'success',
+  error_message TEXT,
+  metadata TEXT,
+  created_at INTEGER
+)
+```

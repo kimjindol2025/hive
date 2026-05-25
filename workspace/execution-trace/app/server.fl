@@ -1,0 +1,138 @@
+;; FreeLang v11 Execution Trace Layer
+;; STEP-022: 관측 가능한 AI Runtime (Distributed Tracing)
+
+(define DB {:type "sqlite" :path "/tmp/execution-trace.sqlite"})
+
+;; 테이블 초기화
+(try
+  (db-exec DB "CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, trace_id TEXT NOT NULL, parent_event_id TEXT, session_id TEXT NOT NULL, service TEXT, action TEXT, level TEXT, message TEXT, timestamp INTEGER, duration_ms INTEGER, cost REAL, status TEXT DEFAULT 'success', error_message TEXT, metadata TEXT, created_at INTEGER, UNIQUE(trace_id, event_id))" [])
+  (catch error nil))
+
+;; 이벤트 기록
+(defn record-event [$req]
+  (try
+    (let [body (get $req "body")
+          event_id (str "ev_" (rand-int 999999999))
+          trace_id (get body "trace_id")
+          parent_event_id (get body "parent_event_id")
+          session_id (get body "session_id")
+          service (get body "service")
+          action (get body "action")
+          level (get body "level" "INFO")
+          message (get body "message")
+          timestamp (get body "timestamp" (now-ms))
+          duration_ms (get body "duration_ms")
+          cost (get body "cost")
+          status (get body "status" "success")
+          error_message (get body "error_message")
+          metadata (get body "metadata")
+          now (now-ms)]
+
+      (if (and trace_id session_id service action)
+        (do
+          (db-exec DB "INSERT INTO events (event_id, trace_id, parent_event_id, session_id, service, action, level, message, timestamp, duration_ms, cost, status, error_message, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                   [event_id trace_id parent_event_id session_id service action level message timestamp duration_ms cost status error_message metadata now])
+          (server-json {"status" "ok" "data" {"event_id" event_id}}))
+        (server-json {"error" "Missing required fields" "code" "BAD_REQUEST"} 400)))
+
+    (catch error
+      (server-json {"error" (get error "message") "code" "RECORD_ERROR"} 500))))
+
+;; Trace 전체 조회
+(defn get-trace [$trace_id]
+  (try
+    (let [results (db-query DB "SELECT event_id, parent_event_id, service, action, timestamp, duration_ms, cost, status, error_message FROM events WHERE trace_id = ? ORDER BY timestamp ASC" [$trace_id])]
+      (if (> (length results) 0)
+        (server-json {"status" "ok" "data" {"trace_id" $trace_id "events" results "count" (length results)}})
+        (server-json {"status" "ok" "data" {"trace_id" $trace_id "events" (list) "count" 0}})))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+;; Timeline 조회 (시간순)
+(defn get-timeline [$trace_id]
+  (try
+    (let [results (db-query DB "SELECT timestamp, service, action, duration_ms FROM events WHERE trace_id = ? ORDER BY timestamp ASC" [$trace_id])]
+      (server-json {"status" "ok" "data" {"trace_id" $trace_id "timeline" results "count" (length results)}}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "TIMELINE_ERROR"} 500))))
+
+;; 비용 할당 (trace별)
+(defn get-cost-attribution [$trace_id]
+  (try
+    (let [results (db-query DB "SELECT service, cost FROM events WHERE trace_id = ? AND cost IS NOT NULL" [$trace_id])]
+      (if (> (length results) 0)
+        (let [total_cost (reduce (fn [$acc $item] (+ $acc (or (get $item "cost") 0))) 0.0 results)
+              service_breakdown (reduce (fn [$acc $item]
+                                          (let [service (get $item "service")
+                                                cost (get $item "cost")
+                                                existing (get $acc service 0.0)]
+                                            (assoc $acc service (+ existing cost))))
+                                        {}
+                                        results)]
+          (server-json {"status" "ok" "data" {"trace_id" $trace_id "total_cost" total_cost "service_breakdown" service_breakdown}}))
+        (server-json {"status" "ok" "data" {"trace_id" $trace_id "total_cost" 0.0 "service_breakdown" {}}})))
+    (catch error
+      (server-json {"error" (get error "message") "code" "COST_ERROR"} 500))))
+
+;; 세션별 traces 조회
+(defn get-traces-by-session [$session_id]
+  (try
+    (let [results (db-query DB "SELECT DISTINCT trace_id, COUNT(*) as event_count, SUM(duration_ms) as total_duration, SUM(cost) as total_cost FROM events WHERE session_id = ? GROUP BY trace_id ORDER BY MAX(timestamp) DESC LIMIT 100" [$session_id])]
+      (server-json {"status" "ok" "data" {"session_id" $session_id "traces" results "count" (length results)}}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+;; GET 라우팅
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")]
+    (cond
+      (= path "/api/status")
+      (server-json {"status" "healthy"
+                    "service" "execution-trace"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/trace/cost")
+      (let [trace_id (if query (get query "trace_id") nil)]
+        (if trace_id
+          (get-cost-attribution trace_id)
+          (server-json {"error" "Missing trace_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/trace/timeline")
+      (let [trace_id (if query (get query "trace_id") nil)]
+        (if trace_id
+          (get-timeline trace_id)
+          (server-json {"error" "Missing trace_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/traces/session")
+      (let [session_id (if query (get query "session_id") nil)]
+        (if session_id
+          (get-traces-by-session session_id)
+          (server-json {"error" "Missing session_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/trace")
+      (let [trace_id (if query (get query "trace_id") nil)]
+        (if trace_id
+          (get-trace trace_id)
+          (server-json {"error" "Missing trace_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; POST 라우팅
+(defn handle-post [$req]
+  (let [path (get $req "path")]
+    (cond
+      (= path "/api/event/record") (record-event $req)
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; 라우트 등록
+(server-post "/api/event/record" record-event)
+(server-get "/api/status" handle-get)
+(server-get "/api/trace" handle-get)
+(server-get "/api/trace/timeline" handle-get)
+(server-get "/api/trace/cost" handle-get)
+(server-get "/api/traces/session" handle-get)
+
+(server-start 45008)
+(println "✅ execution-trace on :45008")
