@@ -79,13 +79,11 @@
 
 (defn route-model [$requirements]
   "Select optimal model based on priority"
-  (let [$max-cost (or (get $requirements "max_cost") 999)]
-    (let [$all-models (get-models)]
-      (let [$models-list (obj-values $all-models)]
-        (let [$active (filter (fn [$m] (= (get $m "status") "active")) $models-list)]
-          (if (empty? $active)
-            nil
-            (first $active)))))))
+  (let [$models-dict (get-models)]
+    (let [$model-list (obj-values $models-dict)]
+      (if (= (length $model-list) 0)
+        nil
+        (first $model-list)))))
 
 
 ;; ==================== HANDLERS ====================
@@ -148,17 +146,19 @@
 
 (defn handle-route-model [$req]
   "POST /models/route — Select optimal model"
-  (let [$body (get $req "body")]
-    (let [$best (route-model $body)]
-      (if (nil? $best)
-        (server-status 404 "No suitable model found")
-        (server-json {
-          "id" (get $best "id")
-          "name" (get $best "name")
-          "provider" (get $best "provider")
-          "latency_ms" (get $best "latency_ms")
-          "cost_per_1k_input" (get $best "cost_per_1k_input")
-        })))))
+  (let [$models (get-models)]
+    (let [$list (obj-values $models)]
+      (let [$empty (= (length $list) 0)]
+        (if $empty
+          (server-status 404 "No model found")
+          (let [$best (first $list)]
+            (server-json {
+              "id" (get $best "id")
+              "name" (get $best "name")
+              "provider" (get $best "provider")
+              "latency_ms" (get $best "latency_ms")
+              "cost_per_1k_input" (get $best "cost_per_1k_input")
+            })))))))
 
 (defn handle-health [$req]
   "GET /health — Health check"

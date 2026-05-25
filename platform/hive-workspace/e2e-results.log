@@ -3,4 +3,10 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 [0;34m[1/12] Workspace Manager 헬스 체크[0m
-[0;32m✅ PASS[0m — Workspace Manager healthy
+[0;31m❌ FAIL[0m — Workspace Manager not responding
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  🧪 Workspace Isolation E2E 테스트 (12/12)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+[0;34m[1/12] Workspace Manager 헬스 체크[0m
+[0;31m❌ FAIL[0m — Workspace Manager not responding
