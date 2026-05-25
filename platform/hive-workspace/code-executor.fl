@@ -217,9 +217,9 @@
 (server-post "/api/generate-template" handle-generate-template)
 (server-post "/api/validate-code" handle-validate)
 
-(server-start 40342)
+(server-start 40343)
 
-(println "✅ Code Executor 시작 (포트 40342)")
+(println "✅ Code Executor 시작 (포트 40343)")
 (println "   POST   /api/execute              — FreeLang 코드 실행")
 (println "   POST   /api/generate-template    — server.fl 템플릿 생성")
 (println "   POST   /api/validate-code        — 코드 검증")

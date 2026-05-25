@@ -1,0 +1,115 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; STEP-034: Terminal Server — workspace 내 bash 명령 실행 인터페이스
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; stdlib 자동 로드됨 (v11.6.19+)
+
+(define WORKSPACE-BASE "/workspace")
+(define COMMAND-LOG (atom {}))
+(define MAX-LOG-SIZE 100)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 보안 검증
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn validate-session-path [$session-id]
+  (let [$path (str WORKSPACE-BASE "/" $session-id)]
+    (if (or (str-contains $session-id "..") (str-contains $session-id "/") (not (str-contains $path WORKSPACE-BASE)))
+      nil
+      $path)))
+
+(defn validate-command [$command]
+  (let [$forbidden ["rm -rf" "sudo" "chmod 777"]]
+    (if (any? (fn [$pattern] (str-contains $command $pattern)) $forbidden) false true)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 명령 실행
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn execute-command [$session-id $command]
+  (let [$path (validate-session-path $session-id)]
+    (if (nil? $path)
+      { "success" false "error" "Invalid session ID" }
+      (if (not (validate-command $command))
+        { "success" false "error" "Command contains forbidden patterns" "blocked" true }
+        (try-catch
+          (let [$output (shell-exec-stdout (str "cd " $path " && " $command " 2>&1"))
+                $timestamp (shell-exec-stdout "date -u +%s")]
+            (swap! COMMAND-LOG (fn [$logs] (let [$session-logs (or (get $logs $session-id) [])]
+              (assoc $logs $session-id (take MAX-LOG-SIZE (concat [{"command" $command "output_preview" (str-slice $output 0 200) "timestamp" $timestamp}] $session-logs))))))
+            { "success" true "output" $output "command" $command })
+          (catch [$e]
+            { "success" false "error" (str "Command failed: " (get $e "message")) }))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; HTTP API 엔드포인트
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn handle-exec [$req]
+  (let [$body (get $req "body")
+        $session-id (get $body "session_id")
+        $command (get $body "command")]
+    (if (or (nil? $session-id) (nil? $command))
+      (server-json { "success" false "error" "Missing session_id or command" })
+      (server-json (execute-command $session-id $command)))))
+
+(defn handle-validate [$req]
+  (let [$session-id (get (get $req "params") "id")]
+    (let [$path (validate-session-path $session-id)]
+      (server-json { "exists" (not (nil? $path)) "session_id" $session-id }))))
+
+(defn handle-pwd [$req]
+  (let [$session-id (get (get $req "params") "id")
+        $path (validate-session-path $session-id)]
+    (if (nil? $path)
+      (server-json { "success" false "error" "Invalid session" })
+      (try-catch
+        (let [$output (shell-exec-stdout (str "cd " $path " && pwd"))]
+          (server-json { "success" true "output" $output }))
+        (catch [$e]
+          (server-json { "success" false "error" (str "pwd failed: " (get $e "message")) }))))))
+
+(defn handle-ls [$req]
+  (let [$session-id (get (get $req "params") "id")
+        $path (validate-session-path $session-id)]
+    (if (nil? $path)
+      (server-json { "success" false "error" "Invalid session" })
+      (try-catch
+        (let [$output (shell-exec-stdout (str "cd " $path " && ls -la"))]
+          (server-json { "success" true "output" $output }))
+        (catch [$e]
+          (server-json { "success" false "error" (str "ls failed: " (get $e "message")) }))))))
+
+(defn handle-history [$req]
+  (let [$session-id (get (get $req "params") "id")
+        $query (get $req "query")
+        $limit (if (nil? (get $query "limit")) 10 (int (get $query "limit")))]
+    (let [$session-logs (or (get (deref COMMAND-LOG) $session-id) [])]
+      (server-json { "session" $session-id "history" (take $limit $session-logs) "total" (length $session-logs) }))))
+
+(defn handle-status [$req]
+  (server-json { "service" "terminal-server" "version" "0.1.0-alpha" "status" "healthy"
+    "active_sessions" (length (keys (deref COMMAND-LOG)))
+    "total_commands" (reduce (fn [$acc $k] (+ $acc (length (get (deref COMMAND-LOG) $k)))) 0 (keys (deref COMMAND-LOG)))
+    "timestamp" (shell-exec-stdout "date +%s") }))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 서버 시작
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(server-post "/api/terminal/exec" handle-exec)
+(server-get "/api/terminal/validate/:id" handle-validate)
+(server-get "/api/terminal/pwd/:id" handle-pwd)
+(server-get "/api/terminal/ls/:id" handle-ls)
+(server-get "/api/terminal/history/:id" handle-history)
+(server-get "/api/status" handle-status)
+
+(server-start 40342)
+
+(println "✅ Terminal Server 시작 (포트 40342)")
+(println "   POST   /api/terminal/exec              — 명령 실행")
+(println "   GET    /api/terminal/validate/:id      — 세션 검증")
+(println "   GET    /api/terminal/pwd/:id           — 현재 경로")
+(println "   GET    /api/terminal/ls/:id            — 파일 목록")
+(println "   GET    /api/terminal/history/:id       — 명령 히스토리")
+(println "   GET    /api/status                     — 상태 확인")

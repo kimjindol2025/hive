@@ -1,3 +1,0 @@
-{"event_type":"vector.created","payload":{"prompt_id":"prompt-1","embedding":[],"dimension":384,"created_at":1779679938805},"timestamp":1779679938806}
-{"event_type":"vector.created","payload":{"prompt_id":"prompt-2","embedding":[],"dimension":384,"created_at":1779679938895},"timestamp":1779679938896}
-{"event_type":"vector.created","payload":{"prompt_id":"prompt-3","embedding":[],"dimension":384,"created_at":1779679938909},"timestamp":1779679938909}

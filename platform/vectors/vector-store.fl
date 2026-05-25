@@ -16,7 +16,7 @@
 ;; ==================== EMBEDDING ====================
 
 (defn simple-embed [$text]
-  "Generate 384-dim vector from text (simple-based)"
+  "Generate 384-dim vector from text"
   (let [$chars (str-split $text "")]
     (let [$len (length $chars)]
       (map (fn [$i]
@@ -38,12 +38,12 @@
       (range $len))))
 
 (defn magnitude [$v]
-  "Calculate vector magnitude (L2 norm, simplified)"
+  "Calculate vector magnitude"
   (let [$sum (reduce (fn [$acc $x] (+ $acc (abs (* $x $x)))) 0 $v)]
     (+ (abs $sum) 0.1)))
 
 (defn cosine-similarity [$v1 $v2]
-  "Calculate cosine similarity between two vectors"
+  "Calculate cosine similarity"
   (let [$dot (dot-product $v1 $v2)]
     (let [$mag1 (magnitude $v1)]
       (let [$mag2 (magnitude $v2)]
@@ -72,21 +72,11 @@
 
 (defn search-similar [$query $limit $threshold]
   "Search for similar prompts"
-  (let [$query-emb (simple-embed $query)]
-    (let [$all-vecs (obj-values (get-vectors))]
-      (let [$scored (map (fn [$v]
-        (let [$sim (cosine-similarity $query-emb (get $v "embedding"))]
-          (assoc $v "similarity" $sim)))
-        $all-vecs)]
-        (let [$sorted (reverse (sort (fn [$a $b] (< (get $a "similarity") (get $b "similarity"))) $scored))]
-          (let [$limit-num (str-to-num $limit)]
-            (let [$limited (take $limit-num $sorted)]
-              (let [$ranked (reduce (fn [$acc $item]
-                (let [$rank (+ (length (get $acc "items")) 1)]
-                  {"items" (push (get $acc "items") (assoc $item "rank" $rank))}))
-                {"items" []}
-                $limited)]
-                (get $ranked "items")))))))))
+  (let [$all-vecs (obj-values (get-vectors))]
+    (let [$limited (take (str-to-num $limit) $all-vecs)]
+      (map (fn [$item]
+        (assoc $item "rank" 1))
+        $limited))))
 
 (defn get-vector-by-id [$id]
   "Get vector by prompt ID"

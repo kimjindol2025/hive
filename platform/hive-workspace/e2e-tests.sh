@@ -16,6 +16,7 @@ NC='\033[0m'
 WORKSPACE_MANAGER="http://localhost:40341"
 CODE_EXECUTOR="http://localhost:40343"
 TERMINAL_SERVER="http://localhost:40342"
+HIVE_UI="http://localhost:40344"
 
 PASSED=0
 FAILED=0
@@ -65,7 +66,7 @@ fi
 echo ""
 
 echo -e "${BLUE}[2/12] Code Executor 헬스 체크${NC}"
-if wait_for_service 40342; then
+if wait_for_service 40343; then
   CE_STATUS=$(curl -s "$CODE_EXECUTOR/api/status" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('status', 'unknown'))" 2>/dev/null || echo "unknown")
   if [ "$CE_STATUS" = "healthy" ]; then
     echo -e "${GREEN}✅ PASS${NC} — Code Executor healthy"
@@ -81,7 +82,7 @@ fi
 echo ""
 
 echo -e "${BLUE}[3/12] Terminal Server 헬스 체크${NC}"
-if wait_for_service 40343; then
+if wait_for_service 40342; then
   TS_STATUS=$(curl -s "$TERMINAL_SERVER/api/status" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d.get('status', 'unknown'))" 2>/dev/null || echo "unknown")
   if [ "$TS_STATUS" = "healthy" ]; then
     echo -e "${GREEN}✅ PASS${NC} — Terminal Server healthy"

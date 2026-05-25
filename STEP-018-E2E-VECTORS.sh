@@ -6,6 +6,10 @@ PORT=40312
 # ==================== SETUP ====================
 echo "1. Starting Vector Store Server on port $PORT..."
 
+# Kill any existing servers on this port
+lsof -i :$PORT 2>/dev/null | grep -v COMMAND | awk '{print $2}' | xargs -r kill -9 2>/dev/null || true
+sleep 2
+
 # Clean up old data and create fresh directory
 rm -rf /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors/data
 mkdir -p /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors/data

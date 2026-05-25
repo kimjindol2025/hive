@@ -3,7 +3,7 @@
 ;; Real-time service monitoring using Port Registry
 ;; ============================================================
 
-(load "platform/health.fl")
+(load "health.fl")
 
 ;; PID 파일 기반 실제 서비스 상태 조회
 (defn hive-service-status []
