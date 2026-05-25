@@ -74,8 +74,10 @@
   "Search for similar prompts"
   (let [$all-vecs (obj-values (get-vectors))]
     (let [$limited (take (str-to-num $limit) $all-vecs)]
-      (map (fn [$item]
-        (assoc $item "rank" 1))
+      (reduce (fn [$acc $item]
+        (let [$idx (+ (length $acc) 1)]
+          (push $acc (assoc $item "rank" $idx))))
+        []
         $limited))))
 
 (defn get-vector-by-id [$id]
@@ -196,6 +198,6 @@
 ;; ==================== STARTUP ====================
 
 (do
-  (println "Vector Store initialized (STEP-018, port 40312)")
+  (println "Vector Store initialized (STEP-018, port 46012)")
   (put-vectors (replay-from-log))
-  (server-start 40312))
+  (server-start 46012))

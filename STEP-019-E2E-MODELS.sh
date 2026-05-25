@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ===== STEP-019: Model Registry E2E Tests =====
-PORT=40313
+PORT=46013
 
 # ==================== SETUP ====================
 echo "1. Starting Model Registry Server on port $PORT..."

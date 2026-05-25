@@ -181,5 +181,5 @@
 ;; ==================== STARTUP ====================
 
 (do
-  (println "Model Registry initialized (STEP-019, port 40313)")
-  (server-start 40313))
+  (println "Model Registry initialized (STEP-019, port 46013)")
+  (server-start 46013))

@@ -36,13 +36,21 @@
         $now (shell-exec-stdout "date -u +%s")]
 
     ;; 1. 디렉토리 생성
-    (shell-exec-stdout (str "mkdir -p " $path))
-    (shell-exec-stdout (str "chmod 700 " $path))
+    (try-catch
+      (do
+        (shell-exec-stdout (str "mkdir -p " $path))
+        (shell-exec-stdout (str "chmod 700 " $path)))
+      (catch [$e]
+        (println (str "⚠️  Directory creation warning: " (get $e "message")))))
 
     ;; 2. 기본 구조 생성
-    (shell-exec-stdout (str "mkdir -p " $path "/app"))
-    (shell-exec-stdout (str "mkdir -p " $path "/data"))
-    (shell-exec-stdout (str "mkdir -p " $path "/logs"))
+    (try-catch
+      (do
+        (shell-exec-stdout (str "mkdir -p " $path "/app"))
+        (shell-exec-stdout (str "mkdir -p " $path "/data"))
+        (shell-exec-stdout (str "mkdir -p " $path "/logs")))
+      (catch [$e]
+        (println (str "⚠️  Subdirectory creation warning: " (get $e "message")))))
 
     ;; 3. .projectrc.json 생성
     (let [$projectrc {

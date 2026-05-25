@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ===== STEP-018: Vector Store E2E Tests =====
-PORT=40312
+PORT=46012
 
 # ==================== SETUP ====================
 echo "1. Starting Vector Store Server on port $PORT..."

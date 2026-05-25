@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # ===== STEP-020: Cost Tracker E2E Tests =====
-PORT=40314
+PORT=46014
 
 # ==================== SETUP ====================
 echo "1. Starting Cost Tracker Server on port $PORT..."
