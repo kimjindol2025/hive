@@ -1,0 +1,223 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; STEP-032: Workspace Manager — 각 Claude 세션별 격리된 작업 공간 할당
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(load "/home/kimjin/freelang-v11/stdlib.fl")
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 1. 상태 관리 (세션 저장소)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define WORKSPACE-BASE "/workspace")
+(define SESSIONS (atom {}))  ;; {session-id -> {id, port, path, created_at, owner}}
+(define PORT-COUNTER (atom 40341))
+(define SESSION-COUNTER (atom 0))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 2. 세션 생성
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn generate-session-id []
+  (do
+    (swap! SESSION-COUNTER (fn [$x] (+ $x 1)))
+    (str "session-" (deref SESSION-COUNTER))))
+
+(defn allocate-port []
+  (let [$port (deref PORT-COUNTER)]
+    (do
+      (swap! PORT-COUNTER (fn [$x] (+ $x 1)))
+      $port)))
+
+(defn create-workspace [$owner-email]
+  "Claude 세션에 새로운 격리된 workspace 할당"
+  (try-catch
+    (let [$session-id (generate-session-id)
+          $port (allocate-port)
+          $path (str WORKSPACE-BASE "/" $session-id)
+          $now (time)]
+
+      ;; 1. 디렉토리 생성
+      (shell-exec-stdout (str "mkdir -p " $path))
+      (shell-exec-stdout (str "chmod 700 " $path))
+
+      ;; 2. 기본 구조 생성
+      (shell-exec-stdout (str "mkdir -p " $path "/app"))
+      (shell-exec-stdout (str "mkdir -p " $path "/data"))
+      (shell-exec-stdout (str "mkdir -p " $path "/logs"))
+
+      ;; 3. .projectrc.json 생성
+      (let [$projectrc {
+        "name" $session-id
+        "version" "1.0.0"
+        "language" "FreeLang v11"
+        "status" "active"
+        "port" $port
+        "owner" $owner-email
+        "entry" "app/server.fl"
+        "description" (str "Workspace for " $owner-email)
+      }]
+        (file-write
+          (str $path "/.projectrc.json")
+          (json-stringify $projectrc)))
+
+      ;; 4. 상태 저장
+      (swap! SESSIONS
+        (fn [$s]
+          (assoc $s $session-id {
+            "id" $session-id
+            "port" $port
+            "path" $path
+            "created_at" $now
+            "owner" $owner-email
+            "status" "active"
+          })))
+
+      ;; 5. 응답 반환
+      {
+        "success" true
+        "session_id" $session-id
+        "port" $port
+        "path" $path
+        "workspace_url" (str "http://localhost:" $port)
+        "terminal_url" (str "http://localhost:40343?session=" $session-id)
+        "created_at" $now
+      })
+
+    (catch [$e]
+      {
+        "success" false
+        "error" (str "Workspace creation failed: " (get $e "message"))
+      })))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 3. 세션 조회
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn get-workspace [$session-id]
+  "세션 정보 조회"
+  (let [$session (get (deref SESSIONS) $session-id)]
+    (if (nil? $session)
+      {
+        "success" false
+        "error" (str "Session not found: " $session-id)
+      }
+      {
+        "success" true
+        "session" $session
+      })))
+
+(defn list-workspaces [$owner-email]
+  "특정 owner의 모든 workspace 조회"
+  (let [$all (deref SESSIONS)
+        $filtered (filter
+          (fn [$entry]
+            (= (get (get $entry 1) "owner") $owner-email))
+          $all)]
+    {
+      "success" true
+      "count" (length $filtered)
+      "workspaces" (map (fn [$e] (get $e 1)) $filtered)
+    }))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 4. 세션 정리
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn delete-workspace [$session-id]
+  "workspace 삭제 (디렉토리 제거)"
+  (try-catch
+    (let [$session (get (deref SESSIONS) $session-id)]
+      (if (nil? $session)
+        {
+          "success" false
+          "error" (str "Session not found: " $session-id)
+        }
+        (do
+          ;; 디렉토리 삭제
+          (shell-exec-stdout (str "rm -rf " (get $session "path")))
+
+          ;; 상태에서 제거
+          (swap! SESSIONS
+            (fn [$s] (dissoc $s $session-id)))
+
+          {
+            "success" true
+            "message" (str "Workspace deleted: " $session-id)
+          })))
+
+    (catch [$e]
+      {
+        "success" false
+        "error" (str "Delete failed: " (get $e "message"))
+      })))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 5. HTTP API 엔드포인트
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn handle-create-workspace [$req]
+  "POST /api/workspace/create"
+  (let [$body (get $req "body")
+        $email (get $body "email")]
+    (if (nil? $email)
+      (server-json {
+        "success" false
+        "error" "Missing 'email' field"
+      })
+      (server-json (create-workspace $email)))))
+
+(defn handle-get-workspace [$req]
+  "GET /api/workspace/:session_id"
+  (let [$session-id (get (get $req "params") "session_id")]
+    (server-json (get-workspace $session-id))))
+
+(defn handle-list-workspaces [$req]
+  "GET /api/workspaces?email=..."
+  (let [$query (get $req "query")
+        $email (get $query "email")]
+    (if (nil? $email)
+      (server-json {
+        "success" false
+        "error" "Missing 'email' query parameter"
+      })
+      (server-json (list-workspaces $email)))))
+
+(defn handle-delete-workspace [$req]
+  "DELETE /api/workspace/:session_id"
+  (let [$session-id (get (get $req "params") "session_id")]
+    (server-json (delete-workspace $session-id))))
+
+(defn handle-status [$req]
+  "GET /api/status"
+  (server-json {
+    "service" "workspace-manager"
+    "version" "0.1.0"
+    "status" "healthy"
+    "active_sessions" (length (deref SESSIONS))
+    "next_port" (deref PORT-COUNTER)
+    "workspace_base" WORKSPACE-BASE
+  }))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 6. 서버 시작
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(server-get "/api/status" "handle-status")
+(server-post "/api/workspace/create" "handle-create-workspace")
+(server-get "/api/workspace/:session_id" "handle-get-workspace")
+(server-get "/api/workspaces" "handle-list-workspaces")
+(server-delete "/api/workspace/:session_id" "handle-delete-workspace")
+
+(server-start 40341 {:routes (quote [
+  (GET "/api/status" handle-status)
+  (POST "/api/workspace/create" handle-create-workspace)
+  (GET "/api/workspace/:session_id" handle-get-workspace)
+  (GET "/api/workspaces" handle-list-workspaces)
+  (DELETE "/api/workspace/:session_id" handle-delete-workspace)
+])})
+
+(println "✅ Workspace Manager 시작 (포트 40341)")
+(println "   POST   /api/workspace/create     — 새 workspace 생성")
+(println "   GET    /api/workspace/:id        — 세션 정보 조회")
+(println "   GET    /api/workspaces?email=... — owner의 모든 workspace")
+(println "   DELETE /api/workspace/:id        — workspace 삭제")

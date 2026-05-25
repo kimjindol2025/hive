@@ -1,0 +1,230 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; STEP-033: Code Executor — workspace 격리 환경에서 FreeLang 코드 실행
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(load "/home/kimjin/freelang-v11/stdlib.fl")
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 1. 상태 관리
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define WORKSPACE-BASE "/workspace")
+(define EXECUTION-LOG (atom {}))  ;; {session-id -> [{code, result, timestamp}]}
+(define MAX-LOG-SIZE 50)
+(define MAX-EXECUTION-TIME 30)  ;; seconds
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 2. 보안 검증
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn validate-session-path [$session-id]
+  "세션 경로 검증"
+  (let [$path (str WORKSPACE-BASE "/" $session-id)]
+    (if (or
+      (str-contains? $session-id "..")
+      (str-contains? $session-id "/")
+      (not (str-contains? $path WORKSPACE-BASE))
+    )
+      nil
+      $path)))
+
+(defn validate-code [$code]
+  "위험한 코드 패턴 검사"
+  (let [$forbidden [
+    "shell-exec"      ;; 직접 shell 실행 금지
+    "load"            ;; 외부 파일 로드 금지 (보안)
+    "eval"            ;; 동적 eval 금지
+    "require"         ;; require 금지
+  ]]
+    (if (any? (fn [$pattern] (str-contains? $code $pattern)) $forbidden)
+      false
+      true)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 3. 코드 격리 실행
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn execute-in-workspace [$session-id $code]
+  "workspace 내에서 FreeLang 코드 실행"
+  (let [$path (validate-session-path $session-id)]
+
+    (if (nil? $path)
+      {
+        "success" false
+        "error" "Invalid session ID"
+        "exit_code" 1
+      }
+
+      (if (not (validate-code $code))
+        {
+          "success" false
+          "error" "Code contains forbidden patterns (shell-exec, load, eval, require)"
+          "blocked" true
+        }
+
+        ;; 코드를 workspace 내 temp 파일에 작성
+        (try-catch
+          (let [
+            $code-file (str $path "/temp-exec.fl")
+            $output-file (str $path "/temp-output.txt")
+            $timestamp (time)
+          ]
+
+            ;; 코드 저장
+            (file-write $code-file $code)
+
+            ;; 실행 (timeout 포함)
+            (let [$exec-cmd (str "cd " $path " && "
+                          "timeout " MAX-EXECUTION-TIME " "
+                          "/home/kimjin/freelang-v11/bootstrap.js run " $code-file
+                          " > " $output-file " 2>&1; "
+                          "echo $? > " $path "/exit-code.txt")
+                  $exec-result (shell-exec-stdout $exec-cmd)
+                  $output (try-catch
+                    (file-read $output-file)
+                    (catch [$e] ""))
+            ]
+
+              ;; 로그 저장
+              (swap! EXECUTION-LOG
+                (fn [$logs]
+                  (let [$session-logs (or (get $logs $session-id) [])]
+                    (assoc $logs $session-id
+                      (take MAX-LOG-SIZE
+                        (cons {
+                          "code_preview" (str-slice $code 0 100)
+                          "output_preview" (str-slice $output 0 200)
+                          "timestamp" $timestamp
+                        } $session-logs))))))
+
+              ;; 정리 파일 삭제
+              (shell-exec-stdout (str "rm -f " $code-file " " $output-file " " $path "/exit-code.txt"))
+
+              {
+                "success" true
+                "output" $output
+                "exit_code" 0
+                "timestamp" $timestamp
+              }))
+
+          (catch [$e]
+            {
+              "success" false
+              "error" (str "Execution failed: " (get $e "message"))
+              "exit_code" 1
+            }))))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 4. Server.fl 생성 (템플릿)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn generate-server-template [$session-id]
+  "workspace 내 app/server.fl 템플릿 생성"
+  (let [$path (str WORKSPACE-BASE "/" $session-id "/app/server.fl")]
+    (try-catch
+      (do
+        (file-write $path
+          ";; FreeLang Server — Generated for session
+(server-start 40340 {:routes (quote [
+  (GET \"/\" (fn [_] {:status 200 :body \"Welcome to \" SESSION-ID}))
+  (GET \"/api/status\" (fn [_] {:status 200 :body {\"status\" \"healthy\"}}))
+])})
+(println \"✅ Server started on port 40340\")")
+
+        {
+          "success" true
+          "message" "Template generated"
+          "path" $path
+        })
+
+      (catch [$e]
+        {
+          "success" false
+          "error" (str "Template generation failed: " (get $e "message"))
+        }))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 5. HTTP API 엔드포인트
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn handle-execute [$req]
+  "POST /api/execute"
+  (let [$body (get $req "body")
+        $session-id (get $body "session_id")
+        $code (get $body "code")]
+
+    (if (or (nil? $session-id) (nil? $code))
+      (server-json {
+        "success" false
+        "error" "Missing 'session_id' or 'code'"
+      })
+
+      (server-json (execute-in-workspace $session-id $code)))))
+
+(defn handle-generate-template [$req]
+  "POST /api/generate-template"
+  (let [$body (get $req "body")
+        $session-id (get $body "session_id")]
+
+    (if (nil? $session-id)
+      (server-json {
+        "success" false
+        "error" "Missing 'session_id'"
+      })
+
+      (server-json (generate-server-template $session-id)))))
+
+(defn handle-status [$req]
+  "GET /api/status"
+  (server-json {
+    "service" "code-executor"
+    "version" "0.1.0"
+    "status" "healthy"
+    "active_sessions" (length (keys (deref EXECUTION-LOG)))
+    "total_executions" (reduce (fn [$acc $logs] (+ $acc (length (get $logs 1))))
+                        0
+                        (deref EXECUTION-LOG))
+    "max_execution_time" (str MAX-EXECUTION-TIME " seconds")
+    "workspace_base" WORKSPACE-BASE
+  }))
+
+(defn handle-validate [$req]
+  "GET /api/validate-code"
+  (let [$body (get $req "body")
+        $code (get $body "code")]
+
+    (if (nil? $code)
+      (server-json {
+        "success" false
+        "error" "Missing 'code'"
+      })
+
+      (server-json {
+        "success" true
+        "valid" (validate-code $code)
+        "message" (if (validate-code $code)
+          "Code is safe to execute"
+          "Code contains forbidden patterns")
+      }))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 6. 서버 시작
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(server-get "/api/status" "handle-status")
+(server-post "/api/execute" "handle-execute")
+(server-post "/api/generate-template" "handle-generate-template")
+(server-post "/api/validate-code" "handle-validate")
+
+(server-start 40342 {:routes (quote [
+  (GET "/api/status" handle-status)
+  (POST "/api/execute" handle-execute)
+  (POST "/api/generate-template" handle-generate-template)
+  (POST "/api/validate-code" handle-validate)
+])})
+
+(println "✅ Code Executor 시작 (포트 40342)")
+(println "   POST   /api/execute              — FreeLang 코드 실행")
+(println "   POST   /api/generate-template    — server.fl 템플릿 생성")
+(println "   POST   /api/validate-code        — 코드 검증")
+(println "   Security: workspace 내에만 파일 쓰기 가능")

@@ -27,21 +27,17 @@
 
 (defn apply-event [$store $event]
   "Apply single event to store"
-  (let [$type (get $event "event_type")
-        $payload (get $event "payload")
-        $id (get $payload "id")]
-    (cond
-      [(= $type "prompt.created")
-       (assoc $store $id (assoc $payload "version" 1))]
-      [(= $type "prompt.updated")
-       (let [$old (get $store $id)
-             $new-version (+ (or (get $old "version") 0) 1)]
-         (assoc $store $id (assoc $payload "version" $new-version)))]
-      [true $store])))
-
-(defn replay-from-log []
-  "Reconstruct prompts state from JSONL log (MVP: memory only)"
-  {})
+  (let [$type (get $event "event_type")]
+    (let [$payload (get $event "payload")]
+      (let [$id (get $payload "id")]
+        (cond
+          [(= $type "prompt.created")
+           (assoc $store $id (assoc $payload "version" 1))]
+          [(= $type "prompt.updated")
+           (let [$old (get $store $id)]
+             (let [$new-version (+ (or (get $old "version") 0) 1)]
+               (assoc $store $id (assoc $payload "version" $new-version))))]
+          [true $store])))))
 
 (defn log-prompt-event [$event-type $payload]
   "Log event to memory (STEP-017 MVP)"
@@ -52,24 +48,24 @@
 
 (defn create-prompt [$name $category $content $tags]
   "Create new prompt"
-  (let [$id (generate-prompt-id)
-        $prompt {
-          "id" $id
-          "name" $name
-          "category" $category
-          "content" $content
-          "tags" $tags
-          "version" 1
-          "created_at" (now)
-          "updated_at" (now)
-          "status" "active"
-        }
-        $store (get-prompts)
-        $updated (assoc $store $id $prompt)]
-    (do
-      (put-prompts $updated)
-      (log-prompt-event "prompt.created" $prompt)
-      $prompt)))
+  (let [$id (generate-prompt-id)]
+    (let [$prompt {
+      "id" $id
+      "name" $name
+      "category" $category
+      "content" $content
+      "tags" $tags
+      "version" 1
+      "created_at" (now)
+      "updated_at" (now)
+      "status" "active"
+    }]
+      (let [$store (get-prompts)]
+        (let [$updated (assoc $store $id $prompt)]
+          (do
+            (put-prompts $updated)
+            (log-prompt-event "prompt.created" $prompt)
+            $prompt))))))
 
 (defn get-prompt-by-id [$id]
   "Get prompt by ID"
@@ -80,90 +76,86 @@
   (let [$old (get-prompt-by-id $id)]
     (if (nil? $old)
       nil
-      (let [$new-version (+ (get $old "version") 1)
-            $updated-prompt (assoc $old
-              "content" (or (get $updates "content") (get $old "content"))
-              "tags" (or (get $updates "tags") (get $old "tags"))
-              "category" (or (get $updates "category") (get $old "category"))
-              "version" $new-version
-              "updated_at" (now))
-            $store (get-prompts)
-            $new-store (assoc $store $id $updated-prompt)]
-        (do
-          (put-prompts $new-store)
-          (log-prompt-event "prompt.updated" $updated-prompt)
-          $updated-prompt)))))
+      (let [$new-version (+ (get $old "version") 1)]
+        (let [$updated-prompt (assoc $old
+          "content" (or (get $updates "content") (get $old "content"))
+          "tags" (or (get $updates "tags") (get $old "tags"))
+          "category" (or (get $updates "category") (get $old "category"))
+          "version" $new-version
+          "updated_at" (now))]
+          (let [$store (get-prompts)]
+            (let [$new-store (assoc $store $id $updated-prompt)]
+              (do
+                (put-prompts $new-store)
+                (log-prompt-event "prompt.updated" $updated-prompt)
+                $updated-prompt))))))))
 
 (defn get-prompt-versions [$id]
   "Get version history for prompt"
-  (let [$log (deref PROMPT-LOG)
-        $events (filter (fn [$e]
-          (let [$type (get $e "event_type")
-                $payload (get $e "payload")
-                $pid (get $payload "id")]
+  (let [$log (deref PROMPT-LOG)]
+    (let [$events (filter (fn [$e]
+      (let [$type (get $e "event_type")]
+        (let [$payload (get $e "payload")]
+          (let [$pid (get $payload "id")]
             (and (or (= $type "prompt.created") (= $type "prompt.updated"))
-                 (= $pid $id))))
-          $log)
-        $versions (map (fn [$e]
-          (let [$payload (get $e "payload")]
-            {
-              "version" (get $payload "version")
-              "content" (get $payload "content")
-              "created_at" (get $e "timestamp")
-            }))
-          $events)]
-    {"id" $id "versions" $versions}))
+                 (= $pid $id))))))
+      $log)]
+      (let [$versions (map (fn [$e]
+        (let [$payload (get $e "payload")]
+          {
+            "version" (get $payload "version")
+            "content" (get $payload "content")
+            "created_at" (get $e "timestamp")
+          }))
+        $events)]
+        {"id" $id "versions" $versions}))))
 
 ;; ==================== HANDLERS ====================
 
 (defn handle-create-prompt [$req]
   "POST /prompts — Create new prompt"
-  (let [$body (get $req "body")
-        $name (get $body "name")
-        $category (get $body "category")
-        $content (get $body "content")
-        $tags (or (get $body "tags") [])
-        $prompt (create-prompt $name $category $content $tags)]
-    (server-json {
-      "id" (get $prompt "id")
-      "name" (get $prompt "name")
-      "version" (get $prompt "version")
-      "status" "created"
-      "created_at" (get $prompt "created_at")
-    })))
+  (let [$body (get $req "body")]
+    (let [$name (get $body "name")]
+      (let [$category (get $body "category")]
+        (let [$content (get $body "content")]
+          (let [$tags (or (get $body "tags") [])]
+            (let [$prompt (create-prompt $name $category $content $tags)]
+              (server-json {
+                "id" (get $prompt "id")
+                "name" (get $prompt "name")
+                "version" (get $prompt "version")
+                "status" "created"
+                "created_at" (get $prompt "created_at")
+              }))))))))
 
 (defn handle-get-prompts [$req]
   "GET /prompts — List all prompts"
-  (let [$limit (or (get (get $req "query") "limit") 10)
-        $offset (or (get (get $req "query") "offset") 0)
-        $category (get (get $req "query") "category")
-        $all-prompts (obj-values (get-prompts))
-        $filtered (if (nil? $category)
-          $all-prompts
-          (filter (fn [$p] (= (get $p "category") $category)) $all-prompts))
-        $page (take (str-to-num $limit) (drop (str-to-num $offset) $filtered))]
-    (server-json {
-      "total" (length $filtered)
-      "limit" (str-to-num $limit)
-      "offset" (str-to-num $offset)
-      "items" $page
-    })))
+  (let [$limit (or (get (get $req "query") "limit") 10)]
+    (let [$offset (or (get (get $req "query") "offset") 0)]
+      (let [$all-prompts (obj-values (get-prompts))]
+        (let [$page (take (str-to-num $limit) (drop (str-to-num $offset) $all-prompts))]
+          (server-json {
+            "total" (length $all-prompts)
+            "limit" (str-to-num $limit)
+            "offset" (str-to-num $offset)
+            "items" $page
+          }))))))
 
 (defn handle-get-prompt [$req]
   "GET /prompts/:id — Get prompt by ID"
-  (let [$id (get (get $req "params") "id")
-        $prompt (get-prompt-by-id $id)]
-    (if (nil? $prompt)
-      (server-status 404 "Prompt not found")
-      (server-json $prompt))))
+  (let [$id (get (get $req "params") "id")]
+    (let [$prompt (get-prompt-by-id $id)]
+      (if (nil? $prompt)
+        (server-status 404 "Prompt not found")
+        (server-json $prompt)))))
 
 (defn handle-get-versions [$req]
   "GET /prompts/:id/versions — Get version history"
-  (let [$id (get (get $req "params") "id")
-        $prompt (get-prompt-by-id $id)]
-    (if (nil? $prompt)
-      (server-status 404 "Prompt not found")
-      (server-json (get-prompt-versions $id)))))
+  (let [$id (get (get $req "params") "id")]
+    (let [$prompt (get-prompt-by-id $id)]
+      (if (nil? $prompt)
+        (server-status 404 "Prompt not found")
+        (server-json (get-prompt-versions $id))))))
 
 (defn handle-health [$req]
   "GET /health — Health check"
@@ -185,7 +177,6 @@
 ;; ==================== STARTUP ====================
 
 (do
-  ;; Initialize prompts from log
-  (put-prompts (replay-from-log))
+  (put-prompts {})
   (println "Prompt Registry initialized (STEP-017)")
   (server-start 40310))

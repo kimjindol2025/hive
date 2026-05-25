@@ -1,0 +1,209 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; STEP-034: Terminal Server — 각 workspace의 독립 PTY 터미널 제공
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(load "/home/kimjin/freelang-v11/stdlib.fl")
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 1. 상태 관리
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(define WORKSPACE-BASE "/workspace")
+(define COMMAND-LOG (atom {}))  ;; {session-id -> [{cmd, output, timestamp}]}
+(define MAX-LOG-SIZE 50)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 2. 명령 실행 (session-isolated)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn execute-in-workspace [$session-id $command]
+  "특정 workspace 내에서 bash 명령 실행"
+  (let [$path (str WORKSPACE-BASE "/" $session-id)]
+    (try-catch
+      (let [
+        ;; 보안: 경로 검증
+        $safe-path (if (str-contains? $path "..")
+          nil
+          $path)
+      ]
+        (if (nil? $safe-path)
+          {
+            "success" false
+            "error" "Invalid session path"
+            "exit_code" 1
+          }
+          ;; 명령 실행 (CWD = $path)
+          (let [$cmd (str "cd " $path " && " $command " 2>&1")
+                $output (shell-exec-stdout $cmd)
+                $timestamp (time)]
+
+            ;; 로그 저장
+            (swap! COMMAND-LOG
+              (fn [$logs]
+                (let [$session-logs (or (get $logs $session-id) [])]
+                  (assoc $logs $session-id
+                    (take MAX-LOG-SIZE
+                      (cons {
+                        "command" $command
+                        "output_preview" (str-slice $output 0 200)
+                        "timestamp" $timestamp
+                      } $session-logs))))))
+
+            {
+              "success" true
+              "output" $output
+              "exit_code" 0  ;; 실제로는 exit code 파싱 필요
+              "timestamp" $timestamp
+            })))
+
+      (catch [$e]
+        {
+          "success" false
+          "error" (str "Execution failed: " (get $e "message"))
+          "exit_code" 1
+        }))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 3. 향상된 명령 실행 (경로 검증 + 환경 변수)
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn execute-safe [$session-id $command $constraints]
+  "제약 조건을 포함한 안전한 명령 실행"
+  (let [
+    $path (str WORKSPACE-BASE "/" $session-id)
+    $timeout (or (get $constraints "timeout") 30)
+    $max-output-lines (or (get $constraints "max_output_lines") 1000)
+  ]
+
+    ;; 경로 유효성 검사
+    (if (or
+      (nil? (str-contains? $path WORKSPACE-BASE))
+      (str-contains? $command "rm -rf")  ;; 위험 명령 필터
+      (str-contains? $command "pkill")
+    )
+      {
+        "success" false
+        "error" "Command blocked for security reasons"
+        "blocked" true
+      }
+
+      ;; 안전한 실행
+      (execute-in-workspace $session-id $command))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 4. 세션 정보 조회
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn get-session-history [$session-id $limit]
+  "세션의 명령 히스토리 조회"
+  (let [$logs (get (deref COMMAND-LOG) $session-id [])
+        $limited (take $limit $logs)]
+    {
+      "success" true
+      "session_id" $session-id
+      "command_count" (length $logs)
+      "history" $limited
+    }))
+
+(defn validate-session [$session-id]
+  "세션이 존재하는지 확인"
+  (let [$path (str WORKSPACE-BASE "/" $session-id)]
+    (try-catch
+      (do
+        (shell-exec-stdout (str "test -d " $path))
+        {
+          "success" true
+          "exists" true
+          "path" $path
+        })
+      (catch [$e]
+        {
+          "success" false
+          "exists" false
+          "error" (str "Session not found: " $session-id)
+        }))))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 5. HTTP API 엔드포인트
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(defn handle-execute [$req]
+  "POST /api/terminal/exec"
+  (let [$body (get $req "body")
+        $session-id (get $body "session_id")
+        $command (get $body "command")
+        $constraints (get $body "constraints" {})]
+
+    (if (or (nil? $session-id) (nil? $command))
+      (server-json {
+        "success" false
+        "error" "Missing 'session_id' or 'command'"
+      })
+
+      ;; 세션 검증 후 실행
+      (let [$validate (validate-session $session-id)]
+        (if (not (get $validate "exists"))
+          (server-json $validate)
+          (server-json (execute-safe $session-id $command $constraints)))))))
+
+(defn handle-validate [$req]
+  "GET /api/terminal/validate/:session_id"
+  (let [$session-id (get (get $req "params") "session_id")]
+    (server-json (validate-session $session-id))))
+
+(defn handle-history [$req]
+  "GET /api/terminal/history/:session_id?limit=10"
+  (let [$session-id (get (get $req "params") "session_id")
+        $query (get $req "query")
+        $limit (or (str-to-num (get $query "limit")) 10)]
+    (server-json (get-session-history $session-id $limit))))
+
+(defn handle-pwd [$req]
+  "GET /api/terminal/pwd/:session_id"
+  (let [$session-id (get (get $req "params") "session_id")]
+    (server-json (execute-in-workspace $session-id "pwd"))))
+
+(defn handle-ls [$req]
+  "GET /api/terminal/ls/:session_id"
+  (let [$session-id (get (get $req "params") "session_id")]
+    (server-json (execute-in-workspace $session-id "ls -la"))))
+
+(defn handle-status [$req]
+  "GET /api/status"
+  (server-json {
+    "service" "terminal-server"
+    "version" "0.1.0"
+    "status" "healthy"
+    "active_sessions" (length (keys (deref COMMAND-LOG)))
+    "total_commands" (reduce (fn [$acc $logs] (+ $acc (length (get $logs 1))))
+                       0
+                       (deref COMMAND-LOG))
+    "workspace_base" WORKSPACE-BASE
+  }))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; 6. 서버 시작
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(server-get "/api/status" "handle-status")
+(server-post "/api/terminal/exec" "handle-execute")
+(server-get "/api/terminal/validate/:session_id" "handle-validate")
+(server-get "/api/terminal/history/:session_id" "handle-history")
+(server-get "/api/terminal/pwd/:session_id" "handle-pwd")
+(server-get "/api/terminal/ls/:session_id" "handle-ls")
+
+(server-start 40343 {:routes (quote [
+  (GET "/api/status" handle-status)
+  (POST "/api/terminal/exec" handle-execute)
+  (GET "/api/terminal/validate/:session_id" handle-validate)
+  (GET "/api/terminal/history/:session_id" handle-history)
+  (GET "/api/terminal/pwd/:session_id" handle-pwd)
+  (GET "/api/terminal/ls/:session_id" handle-ls)
+])})
+
+(println "✅ Terminal Server 시작 (포트 40343)")
+(println "   POST   /api/terminal/exec              — 명령 실행")
+(println "   GET    /api/terminal/validate/:id      — 세션 검증")
+(println "   GET    /api/terminal/history/:id       — 명령 히스토리")
+(println "   GET    /api/terminal/pwd/:id           — 현재 경로")
+(println "   GET    /api/terminal/ls/:id            — 파일 목록")
