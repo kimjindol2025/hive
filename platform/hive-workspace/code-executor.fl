@@ -67,7 +67,7 @@
           (let [
             $code-file (str $path "/temp-exec.fl")
             $output-file (str $path "/temp-output.txt")
-            $timestamp (time)
+            $timestamp (shell-exec-stdout "date -u +%s")
           ]
 
             ;; 코드 저장

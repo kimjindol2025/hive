@@ -35,7 +35,7 @@
           ;; 명령 실행 (CWD = $path)
           (let [$cmd (str "cd " $path " && " $command " 2>&1")
                 $output (shell-exec-stdout $cmd)
-                $timestamp (time)]
+                $timestamp (shell-exec-stdout "date -u +%s")]
 
             ;; 로그 저장
             (swap! COMMAND-LOG

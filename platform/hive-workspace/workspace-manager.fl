@@ -30,64 +30,57 @@
 
 (defn create-workspace [$owner-email]
   "Claude 세션에 새로운 격리된 workspace 할당"
-  (try-catch
-    (let [$session-id (generate-session-id)
-          $port (allocate-port)
-          $path (str WORKSPACE-BASE "/" $session-id)
-          $now (time)]
+  (let [$session-id (generate-session-id)
+        $port (allocate-port)
+        $path (str WORKSPACE-BASE "/" $session-id)
+        $now (shell-exec-stdout "date -u +%s")]
 
-      ;; 1. 디렉토리 생성
-      (shell-exec-stdout (str "mkdir -p " $path))
-      (shell-exec-stdout (str "chmod 700 " $path))
+    ;; 1. 디렉토리 생성
+    (shell-exec-stdout (str "mkdir -p " $path))
+    (shell-exec-stdout (str "chmod 700 " $path))
 
-      ;; 2. 기본 구조 생성
-      (shell-exec-stdout (str "mkdir -p " $path "/app"))
-      (shell-exec-stdout (str "mkdir -p " $path "/data"))
-      (shell-exec-stdout (str "mkdir -p " $path "/logs"))
+    ;; 2. 기본 구조 생성
+    (shell-exec-stdout (str "mkdir -p " $path "/app"))
+    (shell-exec-stdout (str "mkdir -p " $path "/data"))
+    (shell-exec-stdout (str "mkdir -p " $path "/logs"))
 
-      ;; 3. .projectrc.json 생성
-      (let [$projectrc {
-        "name" $session-id
-        "version" "1.0.0"
-        "language" "FreeLang v11"
-        "status" "active"
-        "port" $port
-        "owner" $owner-email
-        "entry" "app/server.fl"
-        "description" (str "Workspace for " $owner-email)
-      }]
-        (file-write
-          (str $path "/.projectrc.json")
-          (json-stringify $projectrc)))
+    ;; 3. .projectrc.json 생성
+    (let [$projectrc {
+      "name" $session-id
+      "version" "1.0.0"
+      "language" "FreeLang v11"
+      "status" "active"
+      "port" $port
+      "owner" $owner-email
+      "entry" "app/server.fl"
+      "description" (str "Workspace for " $owner-email)
+    }]
+      (file-write
+        (str $path "/.projectrc.json")
+        (json-stringify $projectrc)))
 
-      ;; 4. 상태 저장
-      (swap! SESSIONS
-        (fn [$s]
-          (assoc $s $session-id {
-            "id" $session-id
-            "port" $port
-            "path" $path
-            "created_at" $now
-            "owner" $owner-email
-            "status" "active"
-          })))
+    ;; 4. 상태 저장
+    (swap! SESSIONS
+      (fn [$s]
+        (assoc $s $session-id {
+          "id" $session-id
+          "port" $port
+          "path" $path
+          "created_at" $now
+          "owner" $owner-email
+          "status" "active"
+        })))
 
-      ;; 5. 응답 반환
-      {
-        "success" true
-        "session_id" $session-id
-        "port" $port
-        "path" $path
-        "workspace_url" (str "http://localhost:" $port)
-        "terminal_url" (str "http://localhost:40343?session=" $session-id)
-        "created_at" $now
-      })
-
-    (catch [$e]
-      {
-        "success" false
-        "error" (str "Workspace creation failed: " (get $e "message"))
-      })))
+    ;; 5. 응답 반환
+    {
+      "success" true
+      "session_id" $session-id
+      "port" $port
+      "path" $path
+      "workspace_url" (str "http://localhost:" $port)
+      "terminal_url" (str "http://localhost:40343?session=" $session-id)
+      "created_at" $now
+    }))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 3. 세션 조회
@@ -125,31 +118,24 @@
 
 (defn delete-workspace [$session-id]
   "workspace 삭제 (디렉토리 제거)"
-  (try-catch
-    (let [$session (get (deref SESSIONS) $session-id)]
-      (if (nil? $session)
-        {
-          "success" false
-          "error" (str "Session not found: " $session-id)
-        }
-        (do
-          ;; 디렉토리 삭제
-          (shell-exec-stdout (str "rm -rf " (get $session "path")))
-
-          ;; 상태에서 제거
-          (swap! SESSIONS
-            (fn [$s] (dissoc $s $session-id)))
-
-          {
-            "success" true
-            "message" (str "Workspace deleted: " $session-id)
-          })))
-
-    (catch [$e]
+  (let [$session (get (deref SESSIONS) $session-id)]
+    (if (nil? $session)
       {
         "success" false
-        "error" (str "Delete failed: " (get $e "message"))
-      })))
+        "error" (str "Session not found: " $session-id)
+      }
+      (do
+        ;; 디렉토리 삭제
+        (shell-exec-stdout (str "rm -rf " (get $session "path")))
+
+        ;; 상태에서 제거
+        (swap! SESSIONS
+          (fn [$s] (dissoc $s $session-id)))
+
+        {
+          "success" true
+          "message" (str "Workspace deleted: " $session-id)
+        }))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 5. HTTP API 엔드포인트
