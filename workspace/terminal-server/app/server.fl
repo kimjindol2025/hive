@@ -1,0 +1,39 @@
+;; FreeLang v11 Terminal Server
+;; STEP-033: Terminal 명령 기록 서비스 (실행은 Claude Code 담당)
+
+(defn exec-terminal [req]
+  (try
+    (let [body (get req "body")
+          session-id (get body "session_id")
+          command (get body "command")
+          ws-path (str "/tmp/workspace/" session-id)
+          metadata-path (str ws-path "/.metadata.json")]
+      (if (not (file-exists metadata-path))
+        (server_json {"error" "Workspace not found" "code" "NOT_FOUND"} 404)
+        (let [exec-record {"session_id" session-id
+                           "command" command
+                           "executed_at" (now-ms)
+                           "status" "pending"}
+              record-json (json-stringify exec-record)
+              record-path (str ws-path "/.terminal_" (now-ms) ".json")]
+          (if (file-write record-path record-json)
+            (server_json {"status" "ok"
+                          "data" {"session_id" session-id
+                                  "command" command
+                                  "executed_at" (now-ms)
+                                  "note" "Command recorded. Execution by Claude Code required."}})
+            (server_json {"error" "Failed to record command" "code" "RECORD_ERROR"} 500)))))
+    (catch error
+      (server_json {"error" (get error "message") "code" "EXEC_ERROR"} 500))))
+
+(defn handle-status [req]
+  (server_json {"status" "healthy"
+                "service" "terminal-server"
+                "version" "0.1.0-alpha"
+                "timestamp" (now-ms)}))
+
+(server_post "/api/terminal/exec" exec-terminal)
+(server_get "/api/status" handle-status)
+
+(server_start 45002)
+(println "✅ terminal-server on :45002")

@@ -1,0 +1,14 @@
+{
+  "name": "api-gateway",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "description": "Workspace 라우팅 + 조회 API Gateway (STEP-035)",
+  "status": "in_progress",
+  "port": 45000,
+  "entry": "app/server.fl",
+  "dependencies": [],
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

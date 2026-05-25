@@ -1,0 +1,58 @@
+;; FreeLang v11 Workspace Manager
+;; STEP-032: 세션별 workspace 생성/관리
+;; 파일시스템 기반
+
+(defn generate-uuid []
+  (str "ws_" (rand-int 999999999)))
+
+(defn create-workspace [req]
+  (try
+    (let [session-id (generate-uuid)
+          ws-path (str "/tmp/workspace/" session-id)
+          metadata-path (str ws-path "/.metadata.json")
+          metadata {"session_id" session-id
+                    "path" ws-path
+                    "created_at" (now-ms)
+                    "status" "active"}
+          metadata-json (json-stringify metadata)]
+      (if (file-write metadata-path metadata-json)
+        (server_json {"status" "ok"
+                      "data" {"session_id" session-id
+                              "path" ws-path
+                              "created_at" (now-ms)}})
+        (server_json {"error" "Failed to create workspace" "code" "CREATE_ERROR"} 500)))
+    (catch error
+      (server_json {"error" (get error "message") "code" "CREATE_ERROR"} 500))))
+
+(defn handle-all-get [req]
+  (let [path (get req "path")]
+    (cond
+      (= path "/api/status")
+      (server_json {"status" "healthy"
+                    "service" "workspace-manager"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (and (> (length path) 14)
+           (= (substring path 0 14) "/api/workspace/"))
+      (try
+        (let [session-id (substring path 14)
+              ws-path (str "/tmp/workspace/" session-id)
+              metadata-path (str ws-path "/.metadata.json")]
+          (if (file-exists metadata-path)
+            (let [metadata-str (file-read metadata-path)
+                  metadata (json-parse metadata-str)]
+              (server_json {"status" "ok"
+                            "data" metadata}))
+            (server_json {"error" "Workspace not found" "code" "NOT_FOUND"} 404)))
+        (catch error
+          (server_json {"error" (get error "message") "code" "GET_ERROR"} 500)))
+
+      (server_json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(server_post "/api/workspace/create" create-workspace)
+(server_get "/api/status" handle-all-get)
+(server_get "/api/workspace" handle-all-get)
+
+(server_start 45001)
+(println "✅ workspace-manager on :45001")

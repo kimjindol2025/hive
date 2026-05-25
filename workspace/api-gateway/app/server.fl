@@ -1,0 +1,136 @@
+;; FreeLang v11 API Gateway
+;; STEP-035: Workspace 라우팅 + 조회 API
+
+(defn generate-uuid []
+  (str "ws_" (rand-int 999999999)))
+
+(defn create-workspace [$req]
+  (try
+    (let [session-id (generate-uuid)
+          ws-path (str "/tmp/workspace/" session-id)
+          metadata-path (str ws-path "/.metadata.json")
+          metadata {"session_id" session-id
+                    "path" ws-path
+                    "created_at" (now-ms)
+                    "status" "active"}
+          metadata-json (json-stringify metadata)]
+      (if (file-write metadata-path metadata-json)
+        (server_json {"status" "ok"
+                      "data" {"session_id" session-id
+                              "path" ws-path
+                              "created_at" (now-ms)}})
+        (server_json {"error" "Failed to create workspace" "code" "CREATE_ERROR"} 500)))
+    (catch error
+      (server_json {"error" (get error "message") "code" "CREATE_ERROR"} 500))))
+
+(defn read-history-files [$ws-path $pattern]
+  (try
+    (let [find-cmd (str "find " $ws-path " -maxdepth 1 -name '" $pattern "' -type f 2>/dev/null")
+          files-raw (shell find-cmd)
+          files-text (if files-raw (trim files-raw) "")]
+      (if (or (= files-text "") (= files-text nil))
+        []
+        (let [file-list (split files-text "\n")
+              results (map (fn [$f]
+                           (try
+                             (let [file-path (trim $f)]
+                               (if (and file-path (> (length file-path) 0))
+                                 (json-parse (file-read file-path))
+                                 nil))
+                             (catch error nil)))
+                         file-list)]
+          (filter (fn [$r] (not (= $r nil))) results))))
+    (catch error
+      [])))
+
+
+
+(defn get-terminal-history [$session-id]
+  (let [ws-path (str "/tmp/workspace/" $session-id)
+        metadata-path (str ws-path "/.metadata.json")]
+    (if (not (file-exists metadata-path))
+      (server_json {"error" "Workspace not found" "code" "NOT_FOUND"} 404)
+      (let [history (read-history-files ws-path ".terminal_*.json")]
+        (server_json {"status" "ok" "data" history})))))
+
+(defn get-execution-history [$session-id]
+  (let [ws-path (str "/tmp/workspace/" $session-id)
+        metadata-path (str ws-path "/.metadata.json")]
+    (if (not (file-exists metadata-path))
+      (server_json {"error" "Workspace not found" "code" "NOT_FOUND"} 404)
+      (let [history (read-history-files ws-path ".exec_*.json")]
+        (server_json {"status" "ok" "data" history})))))
+
+(defn get-workspace [$session-id]
+  (let [ws-path (str "/tmp/workspace/" $session-id)
+        metadata-path (str ws-path "/.metadata.json")]
+    (if (file-exists metadata-path)
+      (try
+        (let [metadata-str (file-read metadata-path)
+              metadata (json-parse metadata-str)]
+          (server_json {"status" "ok" "data" metadata}))
+        (catch error
+          (server_json {"error" "Failed to parse metadata" "code" "PARSE_ERROR"} 500)))
+      (server_json {"error" "Workspace not found" "code" "NOT_FOUND"} 404))))
+
+(defn get-all-workspaces []
+  (try
+    (let [raw (shell "ls -1 /tmp/workspace/ 2>/dev/null | grep -E '^ws_' | head -100")
+          trimmed (trim raw)]
+      (if (= trimmed "")
+        (server_json {"status" "ok" "data" []})
+        (let [session-ids (split trimmed "\n")
+              workspaces (map (fn [$id]
+                              (let [ws-path (str "/tmp/workspace/" $id)
+                                    metadata-path (str ws-path "/.metadata.json")]
+                                (if (file-exists metadata-path)
+                                  (try
+                                    (json-parse (file-read metadata-path))
+                                    (catch error nil))
+                                  nil)))
+                            session-ids)]
+          (let [filtered (filter (fn [$w] (not (= $w nil))) workspaces)]
+            (server_json {"status" "ok" "data" filtered})))))
+    (catch error
+      (server_json {"status" "ok" "data" []}))))
+
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")
+        session-id (if query (get query "id") nil)]
+    (cond
+      (= path "/api/status")
+      (server_json {"status" "healthy"
+                    "service" "api-gateway"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/workspaces")
+      (get-all-workspaces)
+
+      (= path "/api/workspace")
+      (if session-id
+        (get-workspace session-id)
+        (server_json {"error" "Missing id parameter" "code" "BAD_REQUEST"} 400))
+
+      (= path "/api/terminal-history")
+      (if session-id
+        (get-terminal-history session-id)
+        (server_json {"error" "Missing id parameter" "code" "BAD_REQUEST"} 400))
+
+      (= path "/api/execution-history")
+      (if session-id
+        (get-execution-history session-id)
+        (server_json {"error" "Missing id parameter" "code" "BAD_REQUEST"} 400))
+
+      (server_json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(server_post "/api/workspace/create" create-workspace)
+(server_get "/api/status" handle-get)
+(server_get "/api/workspaces" handle-get)
+(server_get "/api/workspace" handle-get)
+(server_get "/api/terminal-history" handle-get)
+(server_get "/api/execution-history" handle-get)
+
+(server_start 45000)
+(println "✅ api-gateway on :45000")

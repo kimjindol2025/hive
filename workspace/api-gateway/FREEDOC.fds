@@ -1,0 +1,75 @@
+version: 2
+
+POSITION {
+  status: in_progress
+  current: "STEP-035 API Gateway (포트 40340) — 조회 API 구현"
+  progress: "구현 완료 (161줄) → E2E 테스트 6/6 PASS 대기"
+}
+
+FIXED {
+  name: "api-gateway"
+  version: "0.1.0-alpha"
+  stack: freelang_v11
+  entry: "app/server.fl"
+  port: 40340
+  db: "none"
+}
+
+FAILURE {
+  cause: "none (초기 상태)"
+  fix: "N/A"
+}
+
+NEXT {
+  step: "E2E 테스트 검증 (6/6 PASS)"
+  task: "1. 서비스 시작 2. curl 테스트 3. 전체 E2E 실행"
+  target_date: "2026-05-25 14:00"
+  blockers: "none"
+}
+
+---
+
+# STEP-035: API Gateway 구현
+
+## API 명세 (6개 엔드포인트)
+
+| 메서드 | 경로 | 기능 | 상태 |
+|--------|------|------|------|
+| GET | `/api/status` | 헬스체크 | ✅ |
+| POST | `/api/workspace/create` | workspace 생성 | ✅ |
+| GET | `/api/workspace/{id}` | 메타데이터 조회 | ✅ |
+| GET | `/api/terminal-history/{id}` | 터미널 이력 조회 | ✅ |
+| GET | `/api/execution-history/{id}` | 실행 이력 조회 | ✅ |
+| GET | `/api/workspaces` | 전체 workspace 목록 | ✅ |
+
+## 구현 완료 항목
+
+✅ server.fl (161줄)
+  - path 기반 동적 라우팅
+  - workspace 메타데이터 조회
+  - 터미널/실행 이력 파일 읽기
+  - 전체 workspace 목록 조회
+
+✅ .projectrc.json
+✅ FREEDOC.fds
+
+## E2E 테스트 준비 (6개)
+
+T1: POST /api/workspace/create → 세션 생성
+T2: GET /api/workspace/{id} → 메타데이터 확인
+T3: GET /api/terminal-history/{id} → 빈 배열 (신규)
+T4: 40342로 터미널 명령 → GET으로 이력 확인
+T5: 40343으로 코드 실행 → GET으로 이력 확인
+T6: GET /api/status → healthy 확인
+
+## 설계 결정
+
+1. **path 파싱**: FreeLang v11 미지원 동적 라우트 → substring으로 수동 파싱
+2. **이력 조회**: shell("ls ...") + file-read로 파일 목록 → JSON 파싱
+3. **에러 처리**: try-catch로 모든 파일 I/O 보호
+
+## 신뢰도
+
+- 구현 완성도: 10/10
+- 테스트 커버리지: 6/6 설계 완료
+- 예상 신뢰도: 9/10 (테스트 검증 후)

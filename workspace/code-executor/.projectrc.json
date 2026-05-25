@@ -1,0 +1,14 @@
+{
+  "name": "code-executor",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "in_progress",
+  "description": "격리된 FreeLang 코드 실행",
+  "ports": [45003],
+  "dependencies": ["workspace-manager:45001"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}
