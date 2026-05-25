@@ -21,8 +21,8 @@
     (let [$len (length $chars)]
       (map (fn [$i]
         (let [$char (get $chars (mod $i $len))]
-          (let [$code (if (nil? $char) 48 (+ (mod (/ (+ $i 1) (+ (length $text) 1)) 10) 48))]
-            (/ (- (* $code 10) 500) 1000))))
+          (let [$code (if (nil? $char) 48 (mod (+ (mod (/ (+ $i 1) (+ (length $text) 1)) 10) 48) 256))]
+            (/ $code 256))))
         (range 384)))))
 
 ;; ==================== SIMILARITY ====================
