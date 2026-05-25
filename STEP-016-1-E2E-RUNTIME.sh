@@ -50,7 +50,7 @@ RESPONSE=$(curl -s -X POST http://localhost:$PORT/api/agents/run \
   }')
 
 RUN_ID=$(echo $RESPONSE | grep -o '"agent_run_id":"[^"]*' | cut -d'"' -f4)
-STATUS=$(echo $RESPONSE | grep -o '"status":"[^"]*' | cut -d'"' -f4)
+STATUS=$(echo $RESPONSE | grep -o '"status":"[^"]*' | head -1 | cut -d'"' -f4)
 
 if [ -n "$RUN_ID" ] && [ "$STATUS" = "completed" ]; then
     echo "✅ CT-1 PASS: Agent run created (ID: $RUN_ID)"
@@ -105,7 +105,7 @@ fi
 # ==================== CT-4: History Listing ====================
 echo ""
 echo "CT-4: History Listing"
-HISTORY=$(curl -s 'http://localhost:$PORT/api/agents/history?limit=10&offset=0')
+HISTORY=$(curl -s "http://localhost:$PORT/api/agents/history?limit=10&offset=0")
 TOTAL=$(echo $HISTORY | grep -o '"total":[0-9]*' | cut -d':' -f2)
 
 if [ "$TOTAL" -ge "2" ]; then

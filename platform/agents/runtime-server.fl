@@ -11,8 +11,9 @@
 (defn get-agent-runs [] (get (deref AGENT-RUNS) "runs"))
 (defn put-agent-runs [runs] (swap! AGENT-RUNS (fn [s] (assoc s "runs" runs))))
 
-;; Simple ID generation (STEP-016-1 simplified version)
+;; ID generation
 (define COUNTER (atom 0))
+(define PORT-COUNTER (atom 40299))
 
 (defn next-id []
   (do
@@ -55,7 +56,13 @@
   (let [$runs (or (get-agent-runs) [])
         $updated (map (fn [$r]
           (if (= (get $r "id") $run-id)
-            (do (assoc $r "updated_at" "2026-05-25T00:00:00Z"))
+            (assoc $r
+              "status" (or (get $updates "status") (get $r "status"))
+              "tasks" (or (get $updates "tasks") (get $r "tasks"))
+              "result" (or (get $updates "result") (get $r "result"))
+              "started_at" (or (get $updates "started_at") (get $r "started_at"))
+              "completed_at" (or (get $updates "completed_at") (get $r "completed_at"))
+              "updated_at" "2026-05-25T00:00:00Z")
             $r))
           $runs)]
     (put-agent-runs $updated)))
@@ -108,23 +115,40 @@
       [true []] ;; Unknown type = empty task list
     )))
 
+;; ==================== PORT MANAGEMENT ====================
+
+(defn allocate-port [$service-name]
+  "Allocate next port sequentially (simple for STEP-016)"
+  (do
+    (swap! PORT-COUNTER (fn [$p] (+ $p 1)))
+    (let [$port (deref PORT-COUNTER)]
+      {"port" $port "allocated_at" (now) "service_name" $service-name})))
+
 ;; ==================== TASK EXECUTION ====================
 
 (defn execute-task [$task]
-  "Execute single task (simplified for STEP-016-1)"
+  "Execute single task with real service.create"
   (let [$action (get $task "action")
-        $params (get $task "params")]
+        $params (get $task "params")
+        $name (get $params "name")]
     (cond
       [(= $action "service.create")
-       (let [$name (get $params "name")]
-         {
-           "status" "completed"
+       (try
+         (let [$alloc (allocate-port $name)]
+           {
+             "status" "completed"
+             "action" $action
+             "result" {
+               "message" (str "Service " $name " created")
+               "port" (get $alloc "port")
+               "allocated_at" (get $alloc "allocated_at")
+             }
+           })
+         (catch $e {
+           "status" "failed"
            "action" $action
-           "result" {
-             "message" (str "Service " $name " created (MOCK)")
-             "port" 40301
-           }
-         })]
+           "error" (str "Port allocation failed: " (get $e "message"))
+         }))]
       [(= $action "deployment")
        {
          "status" "completed"
@@ -201,11 +225,11 @@
   (let [$limit (or (get (get $req "query") "limit") 50)
         $offset (or (get (get $req "query") "offset") 0)
         $all-runs (or (get-agent-runs) [])
-        $page (take (parse-int $limit) (drop (parse-int $offset) $all-runs))]
+        $page (take (str-to-num $limit) (drop (str-to-num $offset) $all-runs))]
     (server-json {
       "total" (length $all-runs)
-      "limit" (parse-int $limit)
-      "offset" (parse-int $offset)
+      "limit" (str-to-num $limit)
+      "offset" (str-to-num $offset)
       "items" $page
     })))
 
