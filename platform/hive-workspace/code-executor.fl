@@ -95,7 +95,7 @@
                           "code_preview" (str-slice $code 0 100)
                           "output_preview" (str-slice $output 0 200)
                           "timestamp" $timestamp
-                        }] $session-logs)))))))
+                        }] $session-logs))))))
 
               ;; 정리 파일 삭제
               (shell-exec-stdout (str "rm -f " $code-file " " $output-file " " $path "/exit-code.txt"))

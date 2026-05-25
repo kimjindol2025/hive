@@ -1,0 +1,193 @@
+;; ============================================================
+;; STEP-020: Cost Tracker (포트 40314)
+;; 목표: 토큰 사용량 기록 + 자동 비용 계산
+;; 기능: Record → Calculate → Store → Report
+;; ============================================================
+
+;; Cost 저장소
+(define COSTS (atom {}))
+(define COST-LOG (atom []))
+(define MONTHLY-BUDGET (atom 1000.0))
+
+;; 유틸 함수
+(defn get-costs [] (deref COSTS))
+(defn put-costs [$costs] (swap! COSTS (fn [$_] $costs)))
+
+;; ==================== ID GENERATION ====================
+
+(define COST-COUNTER (atom 0))
+
+(defn next-usage-id []
+  (do
+    (swap! COST-COUNTER (fn [$c] (+ $c 1)))
+    (deref COST-COUNTER)))
+
+(defn generate-usage-id []
+  (str "usage-" (next-usage-id)))
+
+;; ==================== COST CALCULATION ====================
+
+(defn calculate-cost [$input-tokens $output-tokens $cost-in $cost-out]
+  "Calculate total cost in USD"
+  (let [$in-cost (* (/ $input-tokens 1000) $cost-in)]
+    (let [$out-cost (* (/ $output-tokens 1000) $cost-out)]
+      (+ $in-cost $out-cost))))
+
+(defn record-usage [$session-id $model-id $model-name $input-tokens $output-tokens $cost-in $cost-out]
+  "Record usage and calculate cost"
+  (let [$id (generate-usage-id)]
+    (let [$cost-usd (calculate-cost $input-tokens $output-tokens $cost-in $cost-out)]
+      (let [$usage {
+        "id" $id
+        "session_id" $session-id
+        "model_id" $model-id
+        "model_name" $model-name
+        "input_tokens" $input-tokens
+        "output_tokens" $output-tokens
+        "cost_per_1k_input" $cost-in
+        "cost_per_1k_output" $cost-out
+        "cost_usd" $cost-usd
+        "timestamp" (now)
+      }]
+        (let [$store (get-costs)]
+          (let [$updated (assoc $store $id $usage)]
+            (do
+              (put-costs $updated)
+              (swap! COST-LOG (fn [$log] (push $log {"event_type" "usage.recorded" "payload" $usage "timestamp" (now)})))
+              $usage)))))))
+
+(defn get-usage-by-id [$id]
+  "Get usage by ID"
+  (get (get-costs) $id))
+
+(defn list-all-costs []
+  "List all cost records"
+  (let [$store (get-costs)]
+    (let [$all (obj-values $store)]
+      (map (fn [$u]
+        {
+          "id" (get $u "id")
+          "session_id" (get $u "session_id")
+          "cost_usd" (get $u "cost_usd")
+        })
+        $all))))
+
+(defn summarize-costs []
+  "Summarize all costs"
+  (let [$store (get-costs)]
+    (let [$all (obj-values $store)]
+      (let [$total-cost (reduce (fn [$acc $u] (+ $acc (get $u "cost_usd"))) 0 $all)]
+        {
+          "total_cost" $total-cost
+          "record_count" (length $all)
+        }))))
+
+(defn get-session-costs [$session-id]
+  "Get costs for specific session"
+  (let [$store (get-costs)]
+    (let [$all (obj-values $store)]
+      (let [$session-records (filter (fn [$u] (= (get $u "session_id") $session-id)) $all)]
+        (let [$total (reduce (fn [$acc $u] (+ $acc (get $u "cost_usd"))) 0 $session-records)]
+          {
+            "session_id" $session-id
+            "total_cost" $total
+            "usage_records" $session-records
+          })))))
+
+(defn set-budget [$amount]
+  "Set monthly budget"
+  (do
+    (swap! MONTHLY-BUDGET (fn [$_] $amount))
+    {
+      "budget_usd" $amount
+      "current_spend" (get (summarize-costs) "total_cost")
+    }))
+
+(defn check-budget []
+  "Check if over budget"
+  (let [$budget (deref MONTHLY-BUDGET)]
+    (let [$summary (summarize-costs)]
+      (let [$spent (get $summary "total_cost")]
+        {
+          "budget_usd" $budget
+          "current_spend" $spent
+          "over_budget" (> $spent $budget)
+        }))))
+
+;; ==================== HANDLERS ====================
+
+(defn handle-record-usage [$req]
+  "POST /costs/record — Record usage"
+  (let [$body (get $req "body")]
+    (let [$session-id (get $body "session_id")]
+      (let [$model-id (get $body "model_id")]
+        (let [$model-name (get $body "model_name")]
+          (let [$input-tokens (get $body "input_tokens")]
+            (let [$output-tokens (get $body "output_tokens")]
+              (let [$cost-in (get $body "cost_per_1k_input")]
+                (let [$cost-out (get $body "cost_per_1k_output")]
+                  (let [$usage (record-usage $session-id $model-id $model-name $input-tokens $output-tokens $cost-in $cost-out)]
+                    (server-json {
+                      "id" (get $usage "id")
+                      "cost_usd" (get $usage "cost_usd")
+                    })))))))))))
+
+(defn handle-list-costs [$req]
+  "GET /costs — List all costs"
+  (let [$all (list-all-costs)]
+    (server-json {
+      "total" (length $all)
+      "costs" $all
+    })))
+
+(defn handle-summary [$req]
+  "GET /costs/summary — Cost summary"
+  (let [$summary (summarize-costs)]
+    (server-json $summary)))
+
+(defn handle-session-costs [$req]
+  "GET /costs/session/:id — Session costs"
+  (let [$session-id (get (get $req "params") "id")]
+    (let [$costs (get-session-costs $session-id)]
+      (server-json $costs))))
+
+(defn handle-set-budget [$req]
+  "POST /costs/budget — Set budget"
+  (let [$body (get $req "body")]
+    (let [$amount (get $body "monthly_budget_usd")]
+      (let [$result (set-budget $amount)]
+        (server-json {
+          "budget_usd" (get $result "budget_usd")
+          "current_spend" (get $result "current_spend")
+          "remaining" (- (get $result "budget_usd") (get $result "current_spend"))
+        })))))
+
+(defn handle-budget-check [$req]
+  "GET /costs/budget-check — Check budget"
+  (let [$check (check-budget)]
+    (server-json $check)))
+
+(defn handle-health [$req]
+  "GET /health — Health check"
+  (server-json {
+    "status" "healthy"
+    "service" "cost-tracker"
+    "port" 40314
+    "timestamp" (now)
+  }))
+
+;; ==================== ROUTES ====================
+
+(server-post "/costs/record" "handle-record-usage")
+(server-get "/costs" "handle-list-costs")
+(server-get "/costs/summary" "handle-summary")
+(server-get "/costs/session/:id" "handle-session-costs")
+(server-post "/costs/budget" "handle-set-budget")
+(server-get "/costs/budget-check" "handle-budget-check")
+(server-get "/health" "handle-health")
+
+;; ==================== STARTUP ====================
+
+(do
+  (println "Cost Tracker initialized (STEP-020, port 40314)")
+  (server-start 40314))

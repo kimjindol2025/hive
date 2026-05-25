@@ -17,8 +17,8 @@
                     (if (empty? $svc)
                       $acc
                       (let [$pid-file (str "/tmp/hive-" $svc ".pid")
-                            $pid (try (int (str-trim (shell-exec-stdout (str "cat " $pid-file)))) 0)
-                            $alive (try (= 0 (shell-exec "kill -0 " $pid " 2>/dev/null; echo $?")) false)]
+                            $pid (try (int (str-trim (shell-exec-stdout (str "cat " $pid-file)))) (catch $e 0))
+                            $alive (try (= 0 (shell-exec "kill -0 " $pid " 2>/dev/null; echo $?")) (catch $e false))]
                         (assoc $acc $svc {
                           "status" (if $alive "running" "stopped")
                           "pid" $pid
@@ -26,7 +26,7 @@
                         }))))
                   {}
                   $services))))
-    (catch [e]
+    (catch $e
       (do
         (println "⚠️ 서비스 조회 실패: " e)
         {}))))
@@ -45,7 +45,7 @@
         "unhealthy_count" (- $total $running)
         "system" $system
       })
-    (catch [e]
+    (catch $e
       {
         "overall_status" "unknown"
         "message" (str e)
@@ -58,7 +58,7 @@
       (if (empty? $out)
         []
         (split $out "\n")))
-    (catch [e]
+    (catch $e
       [])))
 
 ;; ==================== API HANDLERS ====================
@@ -72,7 +72,7 @@
         "health" health
         "timestamp" (now-ms)
       }))
-    (catch [e]
+    (catch $e
       (server-json {:error "STATUS_FAILED" :message (str e)} 500))))
 
 (defn handle-api-logs [req]
@@ -83,7 +83,7 @@
         "count" (length $logs)
         "timestamp" (now-ms)
       }))
-    (catch [e]
+    (catch $e
       (server-json {:error "LOGS_FAILED" :message (str e)} 500))))
 
 (defn handle-api-events [req]
@@ -92,14 +92,14 @@
     (let [$n (or (get (get req "query") "n") "20")
           $out (shell-exec-stdout (str "tail -" $n " /tmp/hive-events.log 2>/dev/null || echo ''"))
           $lines (if (empty? $out) [] (split $out "\n"))
-          $events (map (fn [$line] (if (empty? $line) nil (try (json-parse $line) nil))) $lines)
+          $events (map (fn [$line] (if (empty? $line) nil (try (json-parse $line) (catch $e nil)))) $lines)
           $events (filter (fn [$e] (not (nil? $e))) $events)]
       (server-json {
         "events" $events
         "count" (length $events)
         "timestamp" (now-ms)
       }))
-    (catch [e]
+    (catch $e
       (server-json {:error "EVENTS_FAILED" :message (str e)} 500))))
 
 (defn handle-dashboard [req]

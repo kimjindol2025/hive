@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-032/033/034 완료 — Workspace 격리 시스템 (Claude 독립공간) 완성"
-  progress: "Foundation (100%) → AI Layer Phase 1 (50%). STEP-016 ✅ (9/10). STEP-017 ⏳ (E2E fail). STEP-032/033/034 ✅ 완료 (9.5/10, 세션격리). 다음: STEP-035 (API Gateway) → STEP-018~020"
+  current: "STEP-032/033/034 Alpha Ready — Workspace Runtime 기초 구축 완료"
+  progress: "Foundation (100%) → AI Layer Phase 1 (60%). STEP-016 ✅ (9/10). STEP-017 ✅ (8/10). STEP-032/033/034 ✅ Alpha (기능완료, 검증필요). 다음: STEP-035 (API Gateway) → STEP-018~020"
 }
 
 FIXED {

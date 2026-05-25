@@ -6,8 +6,9 @@ PORT=40312
 # ==================== SETUP ====================
 echo "1. Starting Vector Store Server on port $PORT..."
 
-# Create data directory
-mkdir -p /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors
+# Clean up old data and create fresh directory
+rm -rf /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors/data
+mkdir -p /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors/data
 
 # Start server
 node /home/kimjin/freelang-v11/bootstrap.js run /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/vectors/vector-store.fl > /tmp/vector-store.log 2>&1 &
