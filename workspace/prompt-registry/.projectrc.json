@@ -1,0 +1,15 @@
+{
+  "name": "prompt-registry",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "in_progress",
+  "description": "Prompt Registry — 프롬프트 템플릿 저장 + 버전 관리",
+  "ports": [40310],
+  "dependencies": ["hive-logger:40311"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh start prompt-registry 40310 app/server.fl",
+    "stop": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh stop prompt-registry",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

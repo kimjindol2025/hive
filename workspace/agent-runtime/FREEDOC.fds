@@ -1,0 +1,30 @@
+version: 2
+
+POSITION {
+  status: in_progress
+  current: "STEP-016-2 진행 중 — Task 분해 + Service 연결 구현 완료"
+}
+
+FIXED {
+  port: 40341
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Agent Runtime"
+  layer: 3
+}
+
+MILESTONE {
+  completed: "응답 형식 정의 + Task 분해 로직 + Service 연결"
+  pending: "E2E 테스트 6개 작성"
+  estimate: "2시간 (테스트 + 최종 검증)"
+}
+
+FAILURE {
+  cause: "없음 (설계 완벽)"
+  fix: "E2E 테스트로 각 기능 검증"
+}
+
+NEXT {
+  task: "E2E 테스트 작성 + 배포 테스트"
+  estimate: "2h"
+}

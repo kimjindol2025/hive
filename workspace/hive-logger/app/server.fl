@@ -1,0 +1,66 @@
+;; FreeLang v11 hive-logger
+;; 중앙 로그 수집 서비스 (JSON Lines 기반)
+
+(defn handle-log [$req]
+  (try-catch
+    (let [body (get $req "body")
+          service (get $body "service")
+          level (get $body "level")
+          message (get $body "message")
+          ts (now-ms)
+          log-entry (json-stringify {"ts" $ts
+                                     "service" $service
+                                     "level" $level
+                                     "message" $message})
+          log-file "/tmp/hive-central.log"
+          existing (try-catch (file-read $log-file) (catch [$_] ""))
+          new-content (string-append $existing $log-entry "\n")]
+      (file-write $log-file $new-content)
+      (server-json {"status" "ok" "timestamp" $ts}))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "LOG_ERROR"} 500))))
+
+(defn handle-logs [$req]
+  (try-catch
+    (let [query (get $req "query")
+          service-filter (get $query "service")
+          level-filter (get $query "level")
+          n (or (string->number (get $query "n")) 100)
+          log-file "/tmp/hive-central.log"
+          content (try-catch
+                    (file-read $log-file)
+                    (catch [$_] ""))
+          lines (filter (fn [$line] (> (length $line) 0))
+                       (split $content "\n"))
+          parsed (map (fn [$line]
+                       (try-catch
+                         (json-parse $line)
+                         (catch [$_] nil)))
+                     $lines)
+          valid (filter (fn [$item] (not (nil? $item))) $parsed)
+          filtered (filter (fn [$item]
+                            (let [matches-service (or (nil? $service-filter)
+                                                       (= (get $item "service") $service-filter))
+                                  matches-level (or (nil? $level-filter)
+                                                     (= (get $item "level") $level-filter))]
+                              (and $matches-service $matches-level)))
+                          $valid)
+          limited (reverse (take $n (reverse $filtered)))]
+      (server-json {"logs" $limited "count" (length $limited) "total" (length $valid) "timestamp" (now-ms)}))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "LOG_READ_ERROR"} 500))))
+
+(defn handle-status [$req]
+  (server-json {"status" "healthy"
+                "service" "hive-logger"
+                "version" "0.1.0-alpha"
+                "timestamp" (now-ms)}))
+
+(defn main [$port]
+  (server-post "/api/log" handle-log)
+  (server-get "/api/logs" handle-logs)
+  (server-get "/api/status" handle-status)
+  (server-start $port))
+
+;; 직접 호출
+(main 40311)

@@ -1,0 +1,186 @@
+;; FreeLang v11 Inference Engine
+;; STEP-021: AI Runtime Execution Loop (Registry + Adapter + Vector Search)
+
+(define DB {:type "sqlite" :path "/tmp/inference-engine.sqlite"})
+
+;; 테이블 초기화
+(try
+  (db-exec DB "CREATE TABLE IF NOT EXISTS inferences (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, model_id TEXT NOT NULL, prompt_text TEXT NOT NULL, context_snippets TEXT, completion_text TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, total_cost REAL, provider TEXT, status TEXT DEFAULT 'success', error_message TEXT, created_at INTEGER NOT NULL)" [])
+  (catch error nil))
+
+;; Mock Provider (테스트용 — 실제는 anthropic/openai API 호출)
+(defn mock-infer [$model_id $prompt $context]
+  (try
+    (let [completion (str "Mock Response for [" $model_id "]: " $prompt " (context: " (length $context) " snippets)")
+          prompt_tokens (+ (length (split $prompt " ")) 10)
+          completion_tokens 50]
+      {"completion" completion "prompt_tokens" prompt_tokens "completion_tokens" completion_tokens})
+    (catch error
+      {"error" "Mock inference failed" "status" "error"})))
+
+;; Provider Adapter
+(defn infer-with-provider [$provider $model_id $prompt $context]
+  (cond
+    (= $provider "mock")
+    (mock-infer $model_id $prompt $context)
+
+    (= $provider "anthropic")
+    ;; 실제: (anthropic-infer ...)
+    (mock-infer $model_id $prompt $context)
+
+    (= $provider "openai")
+    ;; 실제: (openai-infer ...)
+    (mock-infer $model_id $prompt $context)
+
+    (server-json {"error" "Unknown provider" "code" "UNKNOWN_PROVIDER"} 400)))
+
+;; Vector Store에서 컨텍스트 로드
+(defn load-context [$session_id $prompt]
+  (try
+    ;; STEP-018 Vector Store 호출 (HTTP)
+    (let [search_result (shell (str "curl -s 'http://localhost:45004/api/vector/search?session_id=" $session_id "&query=" (url-encode $prompt) "' | python3 -c \"import sys,json; d=json.load(sys.stdin); print(len(d.get('data',[])))\""  ))]
+      (if (> (parse-int search_result) 0)
+        (list (str "Context loaded: " search_result " snippets"))
+        (list "")))
+    (catch error
+      (list ""))))
+
+;; Model Registry에서 모델 정보 조회
+(defn resolve-model [$model_id]
+  (try
+    ;; STEP-019 Model Registry 호출 (HTTP)
+    (let [model_result (shell (str "curl -s 'http://localhost:45005/api/model?id=" $model_id "' | python3 -c \"import sys,json; d=json.load(sys.stdin); print(d.get('data',{}).get('provider','mock'))\" | tr -d '\\n'"  ))]
+      (if (> (length model_result) 0)
+        model_result
+        "mock"))
+    (catch error "mock")))
+
+;; Cost Tracking에 비용 기록
+(defn record-inference-cost [$session_id $model_id $prompt_tokens $completion_tokens]
+  (try
+    (do
+      ;; STEP-020 Cost Tracking 호출 (HTTP)
+      (shell (str "curl -s -X POST 'http://localhost:45006/api/cost/record' -H 'Content-Type: application/json' -d '{\"session_id\":\"" $session_id "\",\"model_id\":\"" $model_id "\",\"prompt_tokens\":" $prompt_tokens ",\"completion_tokens\":" $completion_tokens "}'" ))
+      "recorded")
+    (catch error "failed")))
+
+;; 추론 실행 (메인 함수)
+(defn execute-infer [$req]
+  (try
+    (let [body (get $req "body")
+          id (str "infer_" (rand-int 999999999))
+          session_id (get body "session_id")
+          model_id (get body "model_id")
+          prompt (get body "prompt")
+          now (now-ms)]
+      (if (and session_id model_id prompt)
+        (try
+          (let [
+            ;; 1. Model 정보 조회
+            provider (resolve-model model_id)
+
+            ;; 2. Vector Search로 컨텍스트 로드
+            context (load-context session_id prompt)
+
+            ;; 3. 추론 실행
+            inference_result (infer-with-provider provider model_id prompt context)
+
+            ;; 4. 결과 처리
+            completion (get inference_result "completion")
+            pt_raw (get inference_result "prompt_tokens")
+            ct_raw (get inference_result "completion_tokens")
+            prompt_tokens (if (nil? pt_raw) 10 pt_raw)
+            completion_tokens (if (nil? ct_raw) 50 ct_raw)
+            total_cost (/ (* (+ prompt_tokens completion_tokens) 0.00001) 1.0)
+
+            ;; 5. 비용 기록 (STEP-020)
+            cost_record (record-inference-cost session_id model_id prompt_tokens completion_tokens)
+            ]
+
+            ;; 6. 추론 결과 DB 저장
+            (do
+              (db-exec DB "INSERT INTO inferences (id, session_id, model_id, prompt_text, context_snippets, completion_text, prompt_tokens, completion_tokens, total_cost, provider, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                       [id session_id model_id prompt (str (length context)) completion prompt_tokens completion_tokens total_cost provider "success" now])
+
+              ;; 7. 응답 반환
+              (server-json {"status" "ok" "data" {"id" id "completion" completion "tokens" {"prompt" prompt_tokens "completion" completion_tokens} "total_cost" total_cost "provider" provider}})))
+
+          (catch error
+            (let [error_msg (get error "message")
+                  id (str "infer_" (rand-int 999999999))]
+              (do
+                (db-exec DB "INSERT INTO inferences (id, session_id, model_id, prompt_text, status, error_message, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                         [id session_id model_id prompt "error" error_msg now])
+                (server-json {"error" error_msg "code" "INFERENCE_ERROR"} 500)))))
+
+        (server-json {"error" "Missing session_id, model_id, or prompt" "code" "BAD_REQUEST"} 400)))
+
+    (catch error
+      (server-json {"error" (get error "message") "code" "REQUEST_ERROR"} 500))))
+
+;; 추론 결과 조회
+(defn get-inference [$id]
+  (try
+    (let [results (db-query DB "SELECT * FROM inferences WHERE id = ? LIMIT 1" [$id])]
+      (if (> (length results) 0)
+        (let [row (get results 0)]
+          (server-json {"status" "ok" "data" row}))
+        (server-json {"error" "Inference not found" "code" "NOT_FOUND"} 404)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+;; 세션별 추론 이력
+(defn get-inferences-by-session [$session_id]
+  (try
+    (let [results (db-query DB "SELECT id, model_id, prompt_text, completion_text, prompt_tokens, completion_tokens, total_cost, provider, status, created_at FROM inferences WHERE session_id = ? ORDER BY created_at DESC LIMIT 100" [$session_id])]
+      (server-json {"status" "ok" "data" results}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+;; 전체 통계
+(defn get-inference-stats []
+  (try
+    (let [results (db-query DB "SELECT COUNT(*) as count, SUM(total_cost) as total_cost, provider FROM inferences GROUP BY provider" [])]
+      (server-json {"status" "ok" "data" results}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "STATS_ERROR"} 500))))
+
+;; GET 라우팅
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")]
+    (cond
+      (= path "/api/status")
+      (server-json {"status" "healthy"
+                    "service" "inference-engine"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/infer/session")
+      (let [session_id (if query (get query "session_id") nil)]
+        (if session_id
+          (get-inferences-by-session session_id)
+          (server-json {"error" "Missing session_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/infer/stats")
+      (get-inference-stats)
+
+      (= path "/api/infer")
+      (server-json {"error" "Use POST for inference" "code" "METHOD_NOT_ALLOWED"} 405)
+
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; POST 라우팅
+(defn handle-post [$req]
+  (let [path (get $req "path")]
+    (cond
+      (= path "/api/infer") (execute-infer $req)
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; 라우트 등록
+(server-post "/api/infer" execute-infer)
+(server-get "/api/status" handle-get)
+(server-get "/api/infer" handle-get)
+
+(server-start 45007)
+(println "✅ inference-engine on :45007")

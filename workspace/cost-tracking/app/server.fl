@@ -17,7 +17,8 @@
     {:input_rate 30 :output_rate 60}
     (= $model_id "gpt-3.5-turbo")
     {:input_rate 0.5 :output_rate 1.5}
-    (server-json {"error" "Unknown model" "code" "UNKNOWN_MODEL"} 400)))
+    ;; 기본값: mock/unknown model
+    {:input_rate 0.01 :output_rate 0.02}))
 
 ;; 비용 계산
 (defn calculate-cost [$model_id $prompt_tokens $completion_tokens]

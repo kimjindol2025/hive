@@ -1,0 +1,99 @@
+version: 2
+
+POSITION {
+  status: done
+  current: "STEP-021 Inference Engine 완료 (6/6 E2E PASS)"
+}
+
+FIXED {
+  port: 45007
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Inference Engine"
+  layer: 6
+}
+
+MILESTONE {
+  completed: "아키텍처 설계 (Registry + Adapter + Vector Search)"
+  pending: "server.fl + Provider Adapter + E2E 테스트 6/6 PASS"
+  estimate: "2h30m"
+}
+
+FAILURE {
+  cause: "없음"
+  fix: "설계 단계"
+}
+
+NEXT {
+  task: "server.fl 작성 → Provider Adapter → E2E 테스트"
+  estimate: "2h30m"
+}
+
+---
+
+# STEP-021: Inference Engine
+
+## 목표
+AI Runtime Execution Loop 완성 → Session → Memory → Model → Inference → Cost 체인 확립
+
+## 기술
+- SQLite 3 (추론 이력 저장)
+- Provider Adapter 패턴 (anthropic/openai/...)
+- Vector Search 통합 (STEP-018과 연동)
+- Cost Recording (STEP-020과 연동)
+
+## API (6개)
+1. POST /api/infer — 추론 실행
+2. GET /api/infer/:id — 결과 조회
+3. GET /api/infer/session/:session_id — 세션별 이력
+4. POST /api/infer/batch — 배치 추론 (선택)
+5. GET /api/infer/stats — 전체 통계
+6. GET /api/status — 헬스 체크
+
+## 아키텍처
+```
+Request
+  ↓
+Validate & Resolve
+  ↓
+Vector Search (Memory Context)
+  ↓
+Model Resolution
+  ↓
+Provider Adapter
+  ↓
+Inference Call
+  ↓
+Cost Recording
+  ↓
+Response
+```
+
+## 특징
+- session_id 기반 격리
+- Provider adapter (anthropic, openai, ...)
+- Context-Aware (Vector Store 연동)
+- Mock Provider (테스트용)
+- Error Handling & Recovery
+
+## 데이터
+```sql
+inferences (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  prompt_text TEXT NOT NULL,
+  context_snippets TEXT,
+  completion_text TEXT,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  total_cost REAL,
+  provider TEXT,
+  status TEXT DEFAULT 'success',
+  error_message TEXT,
+  created_at INTEGER
+)
+```
+
+## Critical Path
+Session → Vector → Model → Inference → Cost

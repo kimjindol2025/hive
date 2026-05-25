@@ -1,0 +1,15 @@
+{
+  "name": "agent-runtime",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "in_progress",
+  "description": "Agent Runtime — Task 분해 + Service 연결 + 응답 형식 표준화",
+  "ports": [40341],
+  "dependencies": ["hive-logger:40311", "hive-metrics:40312", "hive-events:40314"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh start agent-runtime 40341 app/server.fl",
+    "stop": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh stop agent-runtime",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

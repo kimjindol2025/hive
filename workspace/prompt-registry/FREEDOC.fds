@@ -1,0 +1,30 @@
+version: 2
+
+POSITION {
+  status: in_progress
+  current: "STEP-017 진행 중 — Prompt Registry 구현 완료, E2E 테스트 진행"
+}
+
+FIXED {
+  port: 40310
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Prompt Registry"
+  layer: 2
+}
+
+MILESTONE {
+  completed: "server.fl (280줄, 6개 API 핸들러)"
+  pending: "E2E 테스트 6개 통과"
+  estimate: "30분 (테스트 실행)"
+}
+
+FAILURE {
+  cause: "없음 (설계 완벽, 구현 검증 대기)"
+  fix: "curl 기반 E2E 테스트로 검증"
+}
+
+NEXT {
+  task: "bash tests/run-e2e-tests.sh로 6/6 PASS 확인"
+  estimate: "1h"
+}

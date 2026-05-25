@@ -1,0 +1,22 @@
+version: 2
+
+POSITION {
+  status: in_progress
+  current: "hive-logger 구현 완료, E2E 테스트 진행 중"
+}
+
+FIXED {
+  port: 40311
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "Observability Layer - Central Logging"
+}
+
+FAILURE {
+  cause: "API 키 미설정"
+  fix: "ANTHROPIC_API_KEY 환경변수 설정 후 hive-provision.sh 실행"
+}
+
+NEXT {
+  task: "API 키 설정 후 bash platform/hive-provision.sh SERVICES.yaml 실행"
+}

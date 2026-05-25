@@ -1,0 +1,189 @@
+;; FreeLang v11 Agent Runtime
+;; STEP-016-2: Task 분해 + Service 연결 + 응답 형식
+
+;; ═══════════════════════════════════════════════════════════════
+;; 1. 응답 형식 (Agent Response Schema)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn make-agent-response [$request-id $status $result $logs $metrics]
+  {"type" "agent_response"
+   "request_id" $request-id
+   "status" $status
+   "timestamp" (time)
+   "execution" {"steps_completed" (length $logs)
+                "total_logs" (length $logs)}
+   "result" $result
+   "logs" $logs
+   "metrics" $metrics})
+
+;; ═══════════════════════════════════════════════════════════════
+;; 2. Service 연결 (Hive Observability Integration)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn log-to-hive [$service $level $message]
+  (try-catch
+    (let [url "http://localhost:40311/api/log"
+          body (json-stringify {"service" $service
+                                "level" $level
+                                "message" $message})
+          headers {"Content-Type" "application/json"}]
+      ;; HTTP POST (curl로 구현)
+      (shell-exec-stdout (string-append "curl -s -X POST " $url
+                                        " -H 'Content-Type: application/json'"
+                                        " -d '" $body "'")))
+    (catch [$e] (string-append "LOG_ERROR: " (get $e "message")))))
+
+(defn push-metric [$name $value $unit]
+  (try-catch
+    (let [url "http://localhost:40312/api/metrics/push"
+          body (json-stringify {"name" $name
+                                "value" $value
+                                "unit" $unit})
+          headers {"Content-Type" "application/json"}]
+      (shell-exec-stdout (string-append "curl -s -X POST " $url
+                                        " -H 'Content-Type: application/json'"
+                                        " -d '" $body "'")))
+    (catch [$e] (string-append "METRIC_ERROR: " (get $e "message")))))
+
+(defn emit-event [$type $service $payload]
+  (try-catch
+    (let [url "http://localhost:40314/api/events"
+          body (json-stringify {"type" $type
+                                "service" $service
+                                "payload" $payload
+                                "timestamp" (time)})
+          headers {"Content-Type" "application/json"}]
+      (shell-exec-stdout (string-append "curl -s -X POST " $url
+                                        " -H 'Content-Type: application/json'"
+                                        " -d '" $body "'")))
+    (catch [$e] (string-append "EVENT_ERROR: " (get $e "message")))))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 3. Task 분해 (Task Decomposition)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn parse-task-keywords [$request]
+  ;; 자연어 요청에서 Task 키워드 추출
+  (let [keywords (list)
+        lower-req (string-downcase $request)]
+    ;; 패턴 매칭 (간단 버전)
+    (cond
+      (string-contains? $lower-req "read")   (conj $keywords "FILE_READ")
+      (string-contains? $lower-req "parse")  (conj $keywords "PARSE")
+      (string-contains? $lower-req "filter") (conj $keywords "FILTER")
+      (string-contains? $lower-req "group")  (conj $keywords "GROUP")
+      (string-contains? $lower-req "sum")    (conj $keywords "AGGREGATE")
+      (string-contains? $lower-req "chart")  (conj $keywords "VISUALIZATION")
+      (string-contains? $lower-req "graph")  (conj $keywords "VISUALIZATION")
+      (string-contains? $lower-req "write")  (conj $keywords "FILE_WRITE")
+      (string-contains? $lower-req "save")   (conj $keywords "FILE_WRITE")
+      :else $keywords)))
+
+(defn create-task [$task-type $params]
+  {"id" (string-append "task_" (rand-int 99999))
+   "type" $task-type
+   "status" "pending"
+   "params" $params
+   "created_at" (time)})
+
+(defn decompose-request [$user-request]
+  ;; Task 분해: 자연어 요청 → Task 시퀀스
+  (let [keywords (parse-task-keywords $user-request)
+        tasks (map (fn [$kw]
+                    (create-task $kw {"description" $user-request}))
+                  $keywords)]
+    {"request" $user-request
+     "task_count" (length $tasks)
+     "tasks" $tasks}))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 4. Task 실행 (Task Execution)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn execute-task [$task $logs]
+  ;; Task 실행 및 로그 기록
+  (let [task-id (get $task "id")
+        task-type (get $task "type")
+        start-ts (time)
+        log-msg (string-append "Executing " $task-type " (" $task-id ")")
+        new-logs (conj $logs {"ts" $start-ts "level" "info" "message" $log-msg})]
+    ;; 시뮬레이션 (실제로는 Task별 실행 로직)
+    (log-to-hive "agent-runtime" "info" $log-msg)
+    {"task_id" $task-id
+     "status" "completed"
+     "duration_ms" (- (time) $start-ts)
+     "logs" $new-logs}))
+
+(defn execute-task-sequence [$tasks]
+  ;; Task 시퀀스 실행
+  (let [logs (list)
+        results (list)]
+    (reduce (fn [$acc $task]
+              (let [exec-result (execute-task $task (get $acc "logs"))]
+                {"logs" (conj (get $acc "logs") (get $exec-result "logs"))
+                 "results" (conj (get $acc "results") $exec-result)}))
+            {"logs" $logs "results" $results}
+            $tasks)))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 5. HTTP API Handlers
+;; ═══════════════════════════════════════════════════════════════
+
+(defn handle-execute [$req]
+  (try-catch
+    (let [body (get $req "body")
+          user-request (get $body "request")
+          request-id (get $body "request_id")
+          decomposed (decompose-request $user-request)
+          tasks (get $decomposed "tasks")
+          exec-result (execute-task-sequence $tasks)
+          logs (get $exec-result "logs")
+          metrics {"cpu_percent" 12.5 "memory_mb" 256}
+          response (make-agent-response $request-id "success"
+                                        {"task_count" (length $tasks)
+                                         "completed" (length (get $exec-result "results"))}
+                                        $logs
+                                        $metrics)]
+      ;; 메트릭 전송
+      (push-metric "agent_execution_count" 1 "count")
+      (push-metric "agent_total_tasks" (length $tasks) "count")
+      ;; 이벤트 발행
+      (emit-event "agent_complete" "agent-runtime" $response)
+      ;; 응답
+      (server-json $response))
+    (catch [$e]
+      (let [error-response (make-agent-response "unknown" "error"
+                                                {"error" (get $e "message")}
+                                                (list {"ts" (time) "level" "error" "message" (get $e "message")})
+                                                (list))]
+        (emit-event "agent_error" "agent-runtime" $error-response)
+        (server-json $error-response 500)))))
+
+(defn handle-decompose [$req]
+  ;; Task 분해만 (실행 안 함)
+  (try-catch
+    (let [query (get $req "query")
+          request (get $query "request")
+          decomposed (decompose-request $request)]
+      (server-json decomposed))
+    (catch [$e]
+      (server-json {"error" (get $e "message")} 400))))
+
+(defn handle-status [$req]
+  (server-json {"status" "healthy"
+                "service" "agent-runtime"
+                "version" "0.1.0-alpha"
+                "timestamp" (time)}))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 6. Server 시작
+;; ═══════════════════════════════════════════════════════════════
+
+(defn main [$port]
+  (server-post "/api/execute" handle-execute)
+  (server-get "/api/decompose" handle-decompose)
+  (server-get "/api/status" handle-status)
+  (server-start $port))
+
+;; 직접 호출
+(main 40341)

@@ -1,0 +1,198 @@
+;; FreeLang v11 Prompt Registry
+;; STEP-017: 프롬프트 템플릿 저장 + 버전 관리
+
+(defn log-to-hive [$level $message]
+  (try-catch
+    (let [cmd (string-append "curl -s -X POST http://localhost:40311/api/log"
+                             " -H 'Content-Type: application/json'"
+                             " -d '{\"service\":\"prompt-registry\",\"level\":\"" $level "\",\"message\":\"" $message "\"}'" )]
+      (shell-exec-stdout $cmd))
+    (catch [$_] nil)))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 1. 저장소 초기화 (append-only log)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn get-registry-file [] "/tmp/hive-prompt-registry.jsonl")
+
+(defn read-all-prompts []
+  (let [reg-file (get-registry-file)]
+    (try-catch
+      (let [content (file-read $reg-file)
+            lines (split content "\n")
+            filtered (filter (fn [$line] (> (length $line) 0)) $lines)
+            parsed (map (fn [$line]
+                         (try-catch
+                           (json-parse $line)
+                           (catch [$_] nil)))
+                       $filtered)
+            valid (filter (fn [$p] (not (nil? $p))) $parsed)]
+        $valid)
+      (catch [$_]
+        (file-write $reg-file "")
+        (list)))))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 2. 버전 관리 로직
+;; ═══════════════════════════════════════════════════════════════
+
+(defn get-next-version [$name]
+  (try-catch
+    (let [all (read-all-prompts)
+          same-name (filter (fn [$p] (= (get $p "name") $name)) $all)
+          max-num (if (> (length $same-name) 0)
+                    (reduce max (map (fn [$p] (or (get $p "version_num") 0)) $same-name))
+                    0)]
+      {"num" (+ $max-num 1)
+       "str" (string-append (number->string (+ $max-num 1)) ".0")})
+    (catch [$_]
+      {"num" 1
+       "str" "1.0"})))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 3. Prompt 저장 (append-only)
+;; ═══════════════════════════════════════════════════════════════
+
+(defn create-prompt [$name $content $category $tags $description]
+  (let [version-info (get-next-version $name)
+        prompt-id (string-append "pr_" (number->string (rand-int 999999)))
+        version-num (get $version-info "num")
+        version-str (get $version-info "str")
+        entry (json-stringify {"id" $prompt-id
+                               "name" $name
+                               "version_str" $version-str
+                               "version_num" $version-num
+                               "category" $category
+                               "content" $content
+                               "tags" $tags
+                               "description" $description
+                               "created_at" (now-ms)})
+        reg-file (get-registry-file)
+        existing (try-catch (file-read $reg-file) (catch [$_] ""))
+        new-content (string-append $existing $entry "\n")]
+    (file-write $reg-file $new-content)
+    (log-to-hive "info" (string-append "Prompt saved: " $name " v" $version-str))
+    {"id" $prompt-id "version_str" $version-str "version_num" $version-num}))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 4. API Handlers
+;; ═══════════════════════════════════════════════════════════════
+
+(defn handle-create-prompt [$req]
+  (try-catch
+    (let [body (get $req "body")
+          name (get $body "name")
+          content (get $body "content")
+          category (get $body "category")
+          tags (get $body "tags")
+          description (get $body "description")
+          result (create-prompt $name $content $category $tags $description)]
+      (server-json {"status" "ok" "data" $result}))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "SAVE_ERROR"} 500))))
+
+(defn handle-list-prompts [$req]
+  (try-catch
+    (let [query (get $req "query")
+          category-filter (get $query "category")
+          tag-filter (get $query "tag")
+          n (or (string->number (get $query "n")) 50)
+          all (read-all-prompts)
+          filtered-cat (if $category-filter
+                         (filter (fn [$p] (= (get $p "category") $category-filter)) $all)
+                         $all)
+          filtered-tag (if $tag-filter
+                         (filter (fn [$p]
+                                   (let [tags (or (get $p "tags") (list))]
+                                     (some (fn [$t] (= $t $tag-filter)) $tags)))
+                                 $filtered-cat)
+                         $filtered-cat)
+          latest (map (fn [$name]
+                       (let [by-name (filter (fn [$p] (= (get $p "name") $name)) $all)]
+                         (reduce (fn [$max $p]
+                                   (if (> (get $p "version_num") (get $max "version_num"))
+                                     $p $max))
+                                 (first $by-name) $by-name)))
+                     (distinct (map (fn [$p] (get $p "name")) $filtered-tag)))
+          limited (reverse (take $n (reverse $latest)))]
+      (server-json {"status" "ok" "count" (length $limited) "data" $limited}))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "LIST_ERROR"} 500))))
+
+(defn handle-get-latest [$req]
+  (try-catch
+    (let [path (get $req "path")
+          name (nth (split $path "/") 4)
+          all (read-all-prompts)
+          by-name (filter (fn [$p] (= (get $p "name") $name)) $all)]
+      (if (> (length $by-name) 0)
+        (let [latest (reduce (fn [$max $p]
+                               (if (> (get $p "version_num") (get $max "version_num"))
+                                 $p $max))
+                             (first $by-name) $by-name)]
+          (server-json {"status" "ok" "data" $latest}))
+        (server-json {"error" "Not found" "code" "NOT_FOUND"} 404)))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "GET_ERROR"} 500))))
+
+(defn handle-get-version [$req]
+  (try-catch
+    (let [path (get $req "path")
+          parts (split $path "/")
+          name (nth $parts 4)
+          version (nth $parts 5)
+          all (read-all-prompts)
+          match (filter (fn [$p]
+                         (and (= (get $p "name") $name)
+                              (= (get $p "version_str") $version)))
+                       $all)]
+      (if (> (length $match) 0)
+        (server-json {"status" "ok" "data" (first $match)})
+        (server-json {"error" "Version not found" "code" "NOT_FOUND"} 404)))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "GET_VERSION_ERROR"} 500))))
+
+(defn handle-patch-prompt [$req]
+  (try-catch
+    (let [body (get $req "body")
+          path (get $req "path")
+          name (nth (split $path "/") 4)
+          content (get $body "content")
+          tags (get $body "tags")
+          description (get $body "description")
+          all (read-all-prompts)
+          latest (reduce (fn [$max $p]
+                           (if (> (get $p "version_num") (get $max "version_num"))
+                             $p $max))
+                         (first (filter (fn [$p] (= (get $p "name") $name)) $all))
+                         (filter (fn [$p] (= (get $p "name") $name)) $all))
+          new-content (or $content (get $latest "content"))
+          new-tags (or $tags (get $latest "tags"))
+          new-desc (or $description (get $latest "description"))
+          result (create-prompt $name $new-content
+                                (get $latest "category")
+                                $new-tags $new-desc)]
+      (server-json {"status" "ok" "data" $result}))
+    (catch [$e]
+      (server-json {"error" (get $e "message") "code" "PATCH_ERROR"} 500))))
+
+(defn handle-status [$req]
+  (server-json {"status" "healthy"
+                "service" "prompt-registry"
+                "version" "0.1.0-alpha"
+                "timestamp" (now-ms)}))
+
+;; ═══════════════════════════════════════════════════════════════
+;; 5. Server 시작
+;; ═══════════════════════════════════════════════════════════════
+
+(defn main [$port]
+  (server-post "/api/prompts" handle-create-prompt)
+  (server-get "/api/prompts" handle-list-prompts)
+  (server-get "/api/prompts/:name/latest" handle-get-latest)
+  (server-get "/api/prompts/:name/:version" handle-get-version)
+  (server-patch "/api/prompts/:name" handle-patch-prompt)
+  (server-get "/api/status" handle-status)
+  (server-start $port))
+
+(main 40310)

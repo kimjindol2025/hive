@@ -1,0 +1,15 @@
+{
+  "name": "hive-logger",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "todo",
+  "description": "중앙 로그 수집 서비스 (JSON Lines 기반)",
+  "ports": [40311],
+  "dependencies": [],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh start hive-logger 40311 app/server.fl",
+    "stop": "bash /home/kimjin/kim/Desktop/kim/01_Active_Projects/Hive/platform/watchdog.sh stop hive-logger",
+    "test": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl"
+  }
+}
