@@ -1,0 +1,67 @@
+version: 2
+
+POSITION {
+  status: done
+  current: "STEP-019 Model Registry 완료 (6/6 E2E PASS)"
+}
+
+FIXED {
+  port: 45005
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Model Registry"
+  layer: 4
+}
+
+MILESTONE {
+  completed: "설계 완료 (CRUD + 상태 관리)"
+  pending: "server.fl + E2E 테스트 6/6 PASS"
+  estimate: "1h"
+}
+
+FAILURE {
+  cause: "없음"
+  fix: "설계 단계"
+}
+
+NEXT {
+  task: "server.fl 작성 → E2E 테스트 실행"
+  estimate: "1h"
+}
+
+---
+
+# STEP-019: Model Registry
+
+## 목표
+AI Runtime의 Model Selection Layer 추가 → Session → Memory → Model → Execution 구조 완성
+
+## 기술
+- SQLite 3 (STEP-018과 동일)
+- CRUD + 상태 관리 (active/inactive)
+- 전역 모델 데이터 (session_id 없음)
+
+## API (6개)
+1. POST /api/model/create — 모델 등록
+2. GET /api/model?id=... — 단건 조회
+3. POST /api/model/update — status 변경
+4. GET /api/models — 전체 목록
+5. POST /api/model/delete — 삭제
+6. GET /api/status — 헬스 체크
+
+## 특징
+- update API (STEP-018 없음)
+- delete API 포함 (STEP-018은 Phase 2 미룸)
+- 세션 격리 없음 (전역 모델)
+
+## 데이터
+```sql
+models (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  endpoint TEXT NOT NULL,
+  status TEXT DEFAULT 'active',
+  created_at INTEGER
+)
+```

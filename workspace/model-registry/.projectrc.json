@@ -1,0 +1,14 @@
+{
+  "name": "model-registry",
+  "version": "0.1.0-alpha",
+  "language": "FreeLang v11",
+  "status": "done",
+  "description": "AI Model Registry — 모델 선택/관리 (CRUD)",
+  "ports": [45005],
+  "dependencies": ["vector-store:45004"],
+  "entry": "app/server.fl",
+  "commands": {
+    "start": "node /home/kimjin/freelang-v11/bootstrap.js run app/server.fl",
+    "test": "bash tests/run-e2e-tests.sh"
+  }
+}

@@ -1,0 +1,104 @@
+;; FreeLang v11 Model Registry
+;; STEP-019: AI Model Registry (SQLite + CRUD)
+
+(define DB {:type "sqlite" :path "/tmp/model-registry.sqlite"})
+
+;; 테이블 초기화
+(try
+  (db-exec DB "CREATE TABLE IF NOT EXISTS models (id TEXT PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, endpoint TEXT NOT NULL, status TEXT DEFAULT 'active', created_at INTEGER NOT NULL)" [])
+  (catch error nil))
+
+(defn create-model [$req]
+  (try
+    (let [body (get $req "body")
+          id (str "model_" (rand-int 999999999))
+          name (get body "name")
+          provider (get body "provider")
+          endpoint (get body "endpoint")
+          now (now-ms)]
+      (db-exec DB "INSERT INTO models (id, name, provider, endpoint, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)"
+               [id name provider endpoint now])
+      (server-json {"status" "ok" "data" {"id" id "name" name "provider" provider "status" "active"}}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "CREATE_ERROR"} 500))))
+
+(defn get-model [$id]
+  (try
+    (let [results (db-query DB "SELECT * FROM models WHERE id = ? LIMIT 1" [$id])]
+      (if (> (length results) 0)
+        (let [row (get results 0)]
+          (server-json {"status" "ok" "data" row}))
+        (server-json {"error" "Model not found" "code" "NOT_FOUND"} 404)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+(defn update-model [$req]
+  (try
+    (let [body (get $req "body")
+          id (get body "id")
+          status (get body "status")]
+      (if (and id status)
+        (do
+          (db-exec DB "UPDATE models SET status = ? WHERE id = ?" [status id])
+          (server-json {"status" "ok" "data" {"id" id "status" status}}))
+        (server-json {"error" "Missing id or status" "code" "BAD_REQUEST"} 400)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "UPDATE_ERROR"} 500))))
+
+(defn delete-model [$req]
+  (try
+    (let [body (get $req "body")
+          id (get body "id")]
+      (if id
+        (do
+          (db-exec DB "DELETE FROM models WHERE id = ?" [id])
+          (server-json {"status" "ok"}))
+        (server-json {"error" "Missing id" "code" "BAD_REQUEST"} 400)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "DELETE_ERROR"} 500))))
+
+(defn list-models []
+  (try
+    (let [results (db-query DB "SELECT id, name, provider, status, created_at FROM models ORDER BY created_at DESC LIMIT 100" [])]
+      (server-json {"status" "ok" "data" results}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "LIST_ERROR"} 500))))
+
+(defn handle-post [$req]
+  (let [path (get $req "path")]
+    (cond
+      (= path "/api/model/create") (create-model $req)
+      (= path "/api/model/update") (update-model $req)
+      (= path "/api/model/delete") (delete-model $req)
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")]
+    (cond
+      (= path "/api/status")
+      (server-json {"status" "healthy"
+                    "service" "model-registry"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/model")
+      (let [id (if query (get query "id") nil)]
+        (if id
+          (get-model id)
+          (server-json {"error" "Missing id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/models")
+      (list-models)
+
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+(server-post "/api/model/create" create-model)
+(server-post "/api/model/update" update-model)
+(server-post "/api/model/delete" delete-model)
+(server-get "/api/status" handle-get)
+(server-get "/api/model" handle-get)
+(server-get "/api/models" handle-get)
+
+(server-start 45005)
+(println "✅ model-registry on :45005")

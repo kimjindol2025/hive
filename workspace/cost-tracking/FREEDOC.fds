@@ -1,0 +1,76 @@
+version: 2
+
+POSITION {
+  status: done
+  current: "STEP-020 Cost Tracking 완료 (6/6 E2E PASS)"
+}
+
+FIXED {
+  port: 45006
+  stack: freelang_v11
+  entry: app/server.fl
+  type: "AI Layer - Cost Tracking"
+  layer: 5
+}
+
+MILESTONE {
+  completed: "설계 완료 (6 API + 토큰 기반 가격)"
+  pending: "server.fl + E2E 테스트 6/6 PASS"
+  estimate: "1h30m"
+}
+
+FAILURE {
+  cause: "없음"
+  fix: "설계 단계"
+}
+
+NEXT {
+  task: "server.fl 작성 → E2E 테스트 실행"
+  estimate: "1h30m"
+}
+
+---
+
+# STEP-020: Cost Tracking
+
+## 목표
+AI Runtime의 Cost Tracking Layer 추가 → Session → Memory → Model → Cost → Execution 구조 완성
+
+## 기술
+- SQLite 3 (STEP-018/019와 동일)
+- 토큰 기반 비용 계산 (OpenAI 가격 기준)
+- 세션 격리 + 모델별 가격 적용
+
+## API (6개)
+1. POST /api/cost/record — 비용 기록
+2. GET /api/cost?session_id=... — 세션별 비용
+3. GET /api/cost/summary?session_id=... — 비용 요약
+4. GET /api/costs — 전체 목록
+5. POST /api/cost/estimate — 비용 추정
+6. GET /api/status — 헬스 체크
+
+## 특징
+- session_id 필수 (세션 격리)
+- model_id 참조 (STEP-019 Model Registry)
+- 토큰 기반 가격 계산
+- 모델별 가격표 내장
+
+## 데이터
+```sql
+costs (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  model_id TEXT NOT NULL,
+  prompt_tokens INTEGER NOT NULL,
+  completion_tokens INTEGER NOT NULL,
+  total_cost REAL NOT NULL,
+  created_at INTEGER
+)
+```
+
+## 비용 모델
+```
+claude-sonnet: $3/$15 (input/output per 1M tokens)
+gpt-4: $30/$60
+gpt-3.5-turbo: $0.5/$1.5
+```

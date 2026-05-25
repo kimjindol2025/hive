@@ -1,0 +1,154 @@
+;; FreeLang v11 Cost Tracking
+;; STEP-020: AI Model Cost Tracking (SQLite + 토큰 기반 가격)
+
+(define DB {:type "sqlite" :path "/tmp/cost-tracking.sqlite"})
+
+;; 테이블 초기화
+(try
+  (db-exec DB "CREATE TABLE IF NOT EXISTS costs (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, model_id TEXT NOT NULL, prompt_tokens INTEGER NOT NULL, completion_tokens INTEGER NOT NULL, total_cost REAL NOT NULL, created_at INTEGER NOT NULL)" [])
+  (catch error nil))
+
+;; 모델별 가격 (USD per 1M tokens)
+(defn get-pricing [$model_id]
+  (cond
+    (= $model_id "claude-sonnet")
+    {:input_rate 3 :output_rate 15}
+    (= $model_id "gpt-4")
+    {:input_rate 30 :output_rate 60}
+    (= $model_id "gpt-3.5-turbo")
+    {:input_rate 0.5 :output_rate 1.5}
+    (server-json {"error" "Unknown model" "code" "UNKNOWN_MODEL"} 400)))
+
+;; 비용 계산
+(defn calculate-cost [$model_id $prompt_tokens $completion_tokens]
+  (let [pricing (get-pricing $model_id)]
+    (if (nil? pricing)
+      nil
+      (let [input_rate (get pricing "input_rate")
+            output_rate (get pricing "output_rate")
+            input_cost (/ (* $prompt_tokens input_rate) 1000000.0)
+            output_cost (/ (* $completion_tokens output_rate) 1000000.0)
+            total_cost (+ input_cost output_cost)]
+        total_cost))))
+
+;; 비용 기록
+(defn record-cost [$req]
+  (try
+    (let [body (get $req "body")
+          id (str "cost_" (rand-int 999999999))
+          session_id (get body "session_id")
+          model_id (get body "model_id")
+          prompt_tokens (get body "prompt_tokens")
+          completion_tokens (get body "completion_tokens")
+          total_cost (calculate-cost model_id prompt_tokens completion_tokens)
+          now (now-ms)]
+      (if (and session_id model_id prompt_tokens completion_tokens total_cost)
+        (do
+          (db-exec DB "INSERT INTO costs (id, session_id, model_id, prompt_tokens, completion_tokens, total_cost, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                   [id session_id model_id prompt_tokens completion_tokens total_cost now])
+          (server-json {"status" "ok" "data" {"id" id "total_cost" total_cost}}))
+        (server-json {"error" "Missing required fields" "code" "BAD_REQUEST"} 400)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "RECORD_ERROR"} 500))))
+
+;; 세션별 비용 조회
+(defn get-costs-by-session [$session_id]
+  (try
+    (let [results (db-query DB "SELECT id, model_id, prompt_tokens, completion_tokens, total_cost, created_at FROM costs WHERE session_id = ? ORDER BY created_at DESC LIMIT 100" [$session_id])]
+      (server-json {"status" "ok" "data" results}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "QUERY_ERROR"} 500))))
+
+;; 세션별 비용 요약
+(defn get-cost-summary [$session_id]
+  (try
+    (let [results (db-query DB "SELECT model_id, prompt_tokens, completion_tokens, total_cost FROM costs WHERE session_id = ? ORDER BY created_at DESC LIMIT 100" [$session_id])]
+      (if (> (length results) 0)
+        (let [total_tokens (reduce (fn [$acc $item]
+                                     (+ $acc (+ (get $item "prompt_tokens") (get $item "completion_tokens"))))
+                                   0
+                                   results)
+              total_cost (reduce (fn [$acc $item]
+                                   (+ $acc (get $item "total_cost")))
+                                 0.0
+                                 results)
+              model_breakdown (reduce (fn [$acc $item]
+                                        (let [model_id (get $item "model_id")
+                                              cost (get $item "total_cost")
+                                              existing (get $acc model_id 0)]
+                                          (assoc $acc model_id (+ existing cost))))
+                                      {}
+                                      results)]
+          (server-json {"status" "ok" "data" {"total_tokens" total_tokens "total_cost" total_cost "model_breakdown" model_breakdown}}))
+        (server-json {"status" "ok" "data" {"total_tokens" 0 "total_cost" 0 "model_breakdown" {}}})))
+    (catch error
+      (server-json {"error" (get error "message") "code" "SUMMARY_ERROR"} 500))))
+
+;; 전체 비용 목록
+(defn list-costs []
+  (try
+    (let [results (db-query DB "SELECT id, session_id, model_id, prompt_tokens, completion_tokens, total_cost, created_at FROM costs ORDER BY created_at DESC LIMIT 1000" [])]
+      (server-json {"status" "ok" "data" results}))
+    (catch error
+      (server-json {"error" (get error "message") "code" "LIST_ERROR"} 500))))
+
+;; 비용 추정
+(defn estimate-cost [$req]
+  (try
+    (let [body (get $req "body")
+          model_id (get body "model_id")
+          prompt_tokens (get body "prompt_tokens")
+          completion_tokens (get body "completion_tokens")
+          total_cost (calculate-cost model_id prompt_tokens completion_tokens)]
+      (if total_cost
+        (server-json {"status" "ok" "data" {"total_cost" total_cost}})
+        (server-json {"error" "Failed to estimate cost" "code" "ESTIMATE_ERROR"} 400)))
+    (catch error
+      (server-json {"error" (get error "message") "code" "ESTIMATE_ERROR"} 500))))
+
+;; GET 라우팅
+(defn handle-get [$req]
+  (let [path (get $req "path")
+        query (get $req "query")]
+    (cond
+      (= path "/api/status")
+      (server-json {"status" "healthy"
+                    "service" "cost-tracking"
+                    "version" "0.1.0-alpha"
+                    "timestamp" (now-ms)})
+
+      (= path "/api/cost")
+      (let [session_id (if query (get query "session_id") nil)]
+        (if session_id
+          (get-costs-by-session session_id)
+          (server-json {"error" "Missing session_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/cost/summary")
+      (let [session_id (if query (get query "session_id") nil)]
+        (if session_id
+          (get-cost-summary session_id)
+          (server-json {"error" "Missing session_id parameter" "code" "BAD_REQUEST"} 400)))
+
+      (= path "/api/costs")
+      (list-costs)
+
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; POST 라우팅
+(defn handle-post [$req]
+  (let [path (get $req "path")]
+    (cond
+      (= path "/api/cost/record") (record-cost $req)
+      (= path "/api/cost/estimate") (estimate-cost $req)
+      (server-json {"error" "Not Found" "code" "NOT_FOUND"} 404))))
+
+;; 라우트 등록
+(server-post "/api/cost/record" record-cost)
+(server-post "/api/cost/estimate" estimate-cost)
+(server-get "/api/status" handle-get)
+(server-get "/api/cost" handle-get)
+(server-get "/api/cost/summary" handle-get)
+(server-get "/api/costs" handle-get)
+
+(server-start 45006)
+(println "✅ cost-tracking on :45006")
