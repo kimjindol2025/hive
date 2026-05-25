@@ -1,0 +1,178 @@
+;; ============================================================
+;; STEP-018: Vector Store (포트 40311)
+;; 목표: 프롬프트 벡터화 + 유사도 검색
+;; 기능: Embed → Store → Search → Rank
+;; ============================================================
+
+;; Vector 저장소
+(define VECTORS (atom {}))
+(define VECTOR-LOG (atom []))
+
+;; 유틸 함수
+(defn get-vectors [] (deref VECTORS))
+(defn put-vectors [$vectors] (swap! VECTORS (fn [$_] $vectors)))
+
+;; ==================== EMBEDDING ====================
+
+(defn simple-embed [$text]
+  "Generate 384-dim vector from text (simple-based)"
+  (let [$chars (str-split $text "")
+        $len (length $chars)]
+    (map (fn [$i]
+      (let [$char (get $chars (mod $i $len))
+            $code (if (nil? $char) 48 (+ (mod (/ (+ $i 1) (+ (length $text) 1)) 10) 48))]
+        (/ (- (* $code 10) 500) 1000)))
+      (range 384))))
+
+;; ==================== SIMILARITY ====================
+
+(defn dot-product [$v1 $v2]
+  "Calculate dot product of two vectors"
+  (let [$len (length $v1)]
+    (reduce (fn [$acc $i]
+      (let [$a (get $v1 $i)
+            $b (get $v2 $i)]
+        (+ $acc (* $a $b))))
+      0
+      (range $len))))
+
+(defn magnitude [$v]
+  "Calculate vector magnitude (L2 norm, simplified)"
+  (let [$sum (reduce (fn [$acc $x] (+ $acc (abs (* $x $x)))) 0 $v)]
+    (+ (abs $sum) 0.1)))
+
+(defn cosine-similarity [$v1 $v2]
+  "Calculate cosine similarity between two vectors"
+  (let [$dot (dot-product $v1 $v2)
+        $mag1 (magnitude $v1)
+        $mag2 (magnitude $v2)
+        $denominator (* $mag1 $mag2)]
+    (if (= $denominator 0)
+      0
+      (/ $dot $denominator))))
+
+;; ==================== CORE FUNCTIONS ====================
+
+(defn embed-prompt [$prompt-id $content]
+  "Embed prompt content and store vector"
+  (let [$embedding (simple-embed $content)
+        $vector {
+          "prompt_id" $prompt-id
+          "embedding" $embedding
+          "dimension" 384
+          "created_at" (now)
+        }
+        $store (get-vectors)
+        $updated (assoc $store $prompt-id $vector)]
+    (do
+      (put-vectors $updated)
+      (swap! VECTOR-LOG (fn [$log] (push $log {"event_type" "vector.created" "payload" $vector "timestamp" (now)})))
+      $vector)))
+
+(defn search-similar [$query $limit $threshold]
+  "Search for similar prompts"
+  (let [$query-embedding (simple-embed $query)
+        $store (get-vectors)
+        $all-vectors (obj-values $store)
+        $scored (map (fn [$v]
+          (let [$similarity (cosine-similarity $query-embedding (get $v "embedding"))]
+            (assoc $v "similarity" $similarity)))
+          $all-vectors)
+        $filtered (filter (fn [$v] (>= (get $v "similarity") $threshold)) $scored)
+        $limit-num (str-to-num $limit)
+        $sorted (reverse (sort (fn [$a $b] (< (get $a "similarity") (get $b "similarity"))) $filtered))
+        $limited (take $limit-num $sorted)
+        $ranked (map (fn [$pair]
+          (let [$i (get $pair 0)
+                $v (get $pair 1)]
+            (assoc $v "rank" (+ $i 1))))
+          (map (fn [$i] [$i (get $limited $i)]) (range (length $limited))))]
+    $ranked))
+
+(defn get-vector-by-id [$id]
+  "Get vector by prompt ID"
+  (get (get-vectors) $id))
+
+(defn list-vectors []
+  "List all vectors"
+  (let [$store (get-vectors)
+        $all (obj-values $store)]
+    (map (fn [$v]
+      {
+        "prompt_id" (get $v "prompt_id")
+        "dimension" (get $v "dimension")
+        "created_at" (get $v "created_at")
+      })
+      $all)))
+
+;; ==================== HANDLERS ====================
+
+(defn handle-embed [$req]
+  "POST /vectors/embed — Embed prompt"
+  (let [$body (get $req "body")
+        $prompt-id (get $body "prompt_id")
+        $content (get $body "content")
+        $vector (embed-prompt $prompt-id $content)]
+    (server-json {
+      "prompt_id" (get $vector "prompt_id")
+      "status" "embedded"
+      "dimension" (get $vector "dimension")
+      "embedding_created_at" (get $vector "created_at")
+    })))
+
+(defn handle-search [$req]
+  "POST /vectors/search — Search similar prompts"
+  (let [$body (get $req "body")
+        $query (get $body "query")
+        $limit (or (get $body "limit") 5)
+        $threshold (or (get $body "threshold") 0.5)
+        $results (search-similar $query $limit $threshold)]
+    (server-json {
+      "query" $query
+      "results" $results
+      "total" (length $results)
+    })))
+
+(defn handle-get-vector [$req]
+  "GET /vectors/:id — Get vector by ID"
+  (let [$id (get (get $req "params") "id")
+        $vector (get-vector-by-id $id)]
+    (if (nil? $vector)
+      (server-status 404 "Vector not found")
+      (server-json {
+        "prompt_id" (get $vector "prompt_id")
+        "dimension" (get $vector "dimension")
+        "embedding_length" (length (get $vector "embedding"))
+        "created_at" (get $vector "created_at")
+      }))))
+
+(defn handle-list-vectors [$req]
+  "GET /vectors — List all vectors"
+  (let [$all (list-vectors)]
+    (server-json {
+      "total" (length $all)
+      "vectors" $all
+    })))
+
+(defn handle-health [$req]
+  "GET /health — Health check"
+  (server-json {
+    "status" "healthy"
+    "service" "vector-store"
+    "port" 40311
+    "timestamp" (now)
+  }))
+
+;; ==================== ROUTES ====================
+
+(server-post "/vectors/embed" "handle-embed")
+(server-post "/vectors/search" "handle-search")
+(server-get "/vectors" "handle-list-vectors")
+(server-get "/vectors/:id" "handle-get-vector")
+(server-get "/health" "handle-health")
+
+;; ==================== STARTUP ====================
+
+(do
+  (println "Vector Store initialized (STEP-018, port 40312)")
+  (server-start 40312))
