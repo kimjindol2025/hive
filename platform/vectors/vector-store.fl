@@ -70,28 +70,27 @@
             (log-vector-event "vector.created" $vector)
             $vector))))))
 
+(defn add-ranks [$items]
+  "Add rank to each item based on position"
+  (map (fn [$pair]
+    (let [$idx (get $pair 0)
+          $item (get $pair 1)]
+      (assoc $item "rank" (+ $idx 1))))
+    (map (fn [$i] [$i (get $items $i)]) (range (length $items)))))
+
 (defn search-similar [$query $limit $threshold]
   "Search for similar prompts"
-  (let [$query-emb (simple-embed $query)
-        $store (get-vectors)
-        $all-vecs (obj-values $store)]
-    (let [$scored (map (fn [$v]
-      (let [$sim (cosine-similarity $query-emb (get $v "embedding"))]
-        (assoc $v "similarity" $sim)))
-      $all-vecs)]
-      (let [$filtered (filter (fn [$v] (>= (get $v "similarity") $threshold)) $scored)]
-        (let [$limit-num (str-to-num $limit)]
-          (let [$sorted (reverse (sort (fn [$a $b] (< (get $a "similarity") (get $b "similarity"))) $filtered))]
-            (let [$limited (take $limit-num $sorted)]
-              (get
-                (reduce
-                  (fn [$acc $v]
-                    (let [$idx (get $acc "idx")
-                          $list (get $acc "list")]
-                      {"idx" (+ $idx 1) "list" (push $list (assoc $v "rank" (+ $idx 1)))}))
-                  {"idx" 0 "list" []}
-                  $limited)
-                "list"))))))))
+  (let [$query-emb (simple-embed $query)]
+    (let [$store (get-vectors)]
+      (let [$all-vecs (obj-values $store)]
+        (let [$scored (map (fn [$v]
+          (let [$sim (cosine-similarity $query-emb (get $v "embedding"))]
+            (assoc $v "similarity" $sim)))
+          $all-vecs)]
+            (let [$limit-num (str-to-num $limit)]
+              (let [$sorted (reverse (sort (fn [$a $b] (< (get $a "similarity") (get $b "similarity"))) $scored))]
+                (let [$limited (take $limit-num $sorted)]
+                  (add-ranks $limited))))))))))
 
 (defn get-vector-by-id [$id]
   "Get vector by prompt ID"

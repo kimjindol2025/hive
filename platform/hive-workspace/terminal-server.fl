@@ -175,9 +175,10 @@
     "version" "0.1.0"
     "status" "healthy"
     "active_sessions" (length (keys (deref COMMAND-LOG)))
-    "total_commands" (reduce (fn [$acc $logs] (+ $acc (length (get $logs 1))))
+    "total_commands" (reduce (fn [$acc $k]
+                       (+ $acc (length (get (deref COMMAND-LOG) $k))))
                        0
-                       (deref COMMAND-LOG))
+                       (keys (deref COMMAND-LOG)))
     "workspace_base" WORKSPACE-BASE
   }))
 
