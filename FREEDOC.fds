@@ -2,8 +2,8 @@ version: 2
 
 POSITION {
   status: in_progress
-  current: "STEP-017 Prompt Registry (설계 단계)"
-  progress: "Foundation Layer ✅ (100%). STEP-016 완료 (9.0/10, CT-1~6 모두 PASS). 커버리지: Foundation 100% + Phase1 30% + Phase4-5 5%. 다음: STEP-017 Prompt Registry (포트 40310) → STEP-018~020 (벡터/모델/비용 추적)"
+  current: "STEP-017 Prompt Registry (MVP 완료, JSONL Persistence 다음)"
+  progress: "Foundation Layer ✅ (100%). STEP-016 ✅ 완료 (9.0/10, CT-1~6 모두 PASS). STEP-017 ✅ 완료 (8.5/10, P0.4 규칙 적용, 6/6 E2E PASS). 커버리지: Foundation 100% + Phase1 35% + Phase4-5 5%. 다음: STEP-017-2 (JSONL Persistence, 40분) → STEP-018~020 (벡터/모델/비용 추적)"
 }
 
 FIXED {
