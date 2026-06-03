@@ -1,0 +1,112 @@
+;; hive.fl — Hive Platform 합성 오케스트레이터 (글루 레이어)
+;; ════════════════════════════════════════════════════════════════════
+;; pm(프로세스 생명주기) + registry(디스커버리) + event-bus(이벤트)를
+;; 단일 프로세스로 in-process 합성한다.
+;; 런타임에 http-post 빌트인이 없으므로(http-get만 존재) 서버 간 HTTP
+;; 호출 대신 라이브러리 함수를 직접 호출해 배선한다.
+;;
+;; 라이브러리만 load 한다 (각 server.fl 은 자체 server-start 를 호출하므로 제외).
+;; ════════════════════════════════════════════════════════════════════
+
+(load "/root/kim/freelang-pm/pm.fl")
+(load "/root/kim/freelang-registry/registry.fl")
+(load "/root/kim/freelang-event-bus/event-bus.fl")
+
+;; ── 포트 추출: proc 의 "port" 또는 health_url 에서 ───────────────────
+(defn hive-svc-port [proc]
+  (let [p (get proc "port")]
+    (if (not (nil? p))
+      p
+      (let [url (get proc "health_url")]
+        (if (nil-or-empty? url)
+          0
+          (let [parts (str-split url ":")]
+            (if (>= (length parts) 3)
+              (or (str-to-num (first (str-split (get parts 2) "/"))) 0)
+              0)))))))
+
+;; ── services.json 영속화: 현재 pm-state 의 procs 를 디스크에 기록 ────
+(defn hive-persist-procs! [procs]
+  (let [cfg-path (get (get @pm-state :config) "config_path")]
+    (when (not (nil-or-empty? cfg-path))
+      (try
+        (let [raw      (file-read cfg-path)
+              data     (json-parse raw)
+              new-data (assoc data "processes" procs)]
+          (file-write cfg-path (json-stringify new-data)))
+        (catch $e
+          (println (str "[Hive] services.json 영속화 실패: " $e)))))))
+
+;; ── service create: pm 등록+기동 → registry 등록 → event 발행 ───────
+;; proc: {"name" "cmd" "tier"? "max_restarts"? "health_url"? "port"?}
+(defn hive-service-create! [proc]
+  (let [name    (get proc "name")
+        cmd     (get proc "cmd")
+        state   @pm-state
+        cfg     (get state :config)
+        log-dir (get cfg "log_dir")
+        pid-dir (get cfg "pid_dir")
+        exists  (get (get state :stats) name)]
+    (cond
+      (nil-or-empty? name) {"ok" false "error" "name 필수"}
+      (nil-or-empty? cmd)  {"ok" false "error" "cmd 필수"}
+      (not (nil? exists))  {"ok" false "error" (str "이미 존재: " name)}
+      :else
+        (do
+          ;; 1) pm-state 에 프로세스 + 통계 추가
+          (swap! pm-state assoc :procs (conj (get @pm-state :procs) proc))
+          (swap! pm-state assoc-in [:stats name] {:restarts 0 :status "starting"})
+          ;; 2) services.json 영속화 (재부팅 생존)
+          (hive-persist-procs! (get @pm-state :procs))
+          ;; 3) 프로세스 기동 + 타임라인
+          (pm-start proc log-dir pid-dir)
+          (tl-append! log-dir name "started" "hive_create" 0)
+          (swap! pm-state assoc-in [:stats name :status] "ok")
+          ;; 4) registry 등록 (TTL 60s)
+          (registry-register! name "localhost" (hive-svc-port proc) 60000
+            {"tier" (or (get proc "tier") 2) "managed_by" "hive"})
+          ;; 5) event 발행
+          (bus-publish! "service.created" "hive"
+            {"name" name "tier" (or (get proc "tier") 2) "cmd" cmd})
+          {"ok" true "name" name "via" "hive"}))))
+
+;; ── service delete: 중지 → pm-state/디스크 제거 → registry/event ────
+(defn hive-service-delete! [name]
+  (let [state   @pm-state
+        cfg     (get state :config)
+        log-dir (get cfg "log_dir")
+        pid-dir (get cfg "pid_dir")
+        proc    (find-first (fn [p] (= (get p "name") name)) (get state :procs))]
+    (if (nil? proc)
+      {"ok" false "error" (str "서비스 없음: " name)}
+      (do
+        ;; 1) 프로세스 중지
+        (pm-stop name (get proc "cmd") pid-dir)
+        (tl-append! log-dir name "stopped" "hive_delete" 0)
+        ;; 2) pm-state 에서 제거
+        (let [rest-procs (filter (fn [p] (not (= (get p "name") name)))
+                                 (get @pm-state :procs))]
+          (swap! pm-state assoc :procs rest-procs)
+          (hive-persist-procs! rest-procs))
+        ;; 3) registry 해제 + event
+        (registry-deregister! name)
+        (bus-publish! "service.deleted" "hive" {"name" name})
+        {"ok" true "deleted" name}))))
+
+;; ── 통합 목록: pm 상태 + registry 등록 여부 교차 ────────────────────
+(defn hive-service-list []
+  (let [state @pm-state
+        procs (get state :procs)
+        stats (get state :stats)]
+    (map (fn [p]
+           (let [name (get p "name")
+                 st   (get stats name)
+                 reg  (registry-lookup name)]
+             {"name"        name
+              "status"      (get st :status)
+              "restarts"    (get st :restarts)
+              "tier"        (or (get p "tier") 2)
+              "cmd"         (get p "cmd")
+              "registered"  (not (nil? reg))
+              "registry_port" (if (nil? reg) nil (get reg "port"))}))
+         procs)))

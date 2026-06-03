@@ -1,0 +1,72 @@
+;; hive-server.fl — Hive Platform 통합 HTTP API (단일 포트)
+;; ════════════════════════════════════════════════════════════════════
+;; 하나의 프로세스가 pm+registry+event-bus 라이브러리를 합성하여
+;; service create/list/delete + status + events 를 단일 표면으로 제공.
+;; 포트 40500.
+;; ════════════════════════════════════════════════════════════════════
+
+(load "/root/kim/hive/hive.fl")
+
+(define PORT 40500)
+(define PM-CONFIG "/root/kim/hive/hive-services.json")
+
+;; ── POST /api/services — 서비스 생성 ────────────────────────────────
+;; body: {"name":"...","cmd":"...","tier":3,"max_restarts":5,"port":...}
+(server-post "/api/services"
+  (fn [req]
+    (let [body (get req "body")
+          res  (hive-service-create! body)]
+      (if (get res "ok")
+        (server-json res 201)
+        (server-json res 400)))))
+
+;; ── GET /api/services — pm+registry 교차 목록 ───────────────────────
+(server-get "/api/services"
+  (fn [req]
+    (server-json {"ok" true "services" (hive-service-list)})))
+
+;; ── DELETE /api/services/:name — 서비스 제거 ────────────────────────
+(server-delete "/api/services/:name"
+  (fn [req]
+    (let [name (get (get req "params") "name")
+          res  (hive-service-delete! name)]
+      (if (get res "ok")
+        (server-json res 200)
+        (server-json res 404)))))
+
+;; ── GET /api/events — 최근 이벤트 ───────────────────────────────────
+(server-get "/api/events"
+  (fn [req]
+    (let [n (or (str-to-num (get (get req "query") "n")) 20)]
+      (server-json {"ok" true "events" (bus-last n)}))))
+
+;; ── GET /api/registry — registry 스냅샷 ─────────────────────────────
+(server-get "/api/registry"
+  (fn [req]
+    (server-json {"ok" true "services" (registry-list)})))
+
+;; ── GET /api/health — Hive 자체 상태 (3 서브시스템 합성) ────────────
+(server-get "/api/health"
+  (fn [req]
+    (let [state @pm-state
+          procs (get state :procs)]
+      (server-json {"ok"        true
+                    "service"   "hive"
+                    "port"      PORT
+                    "managed"   (length procs)
+                    "registry"  (length (keys (registry-list)))
+                    "events"    (get (bus-stats) "total")}))))
+
+;; ── 부팅: 3 서브시스템 초기화 → 단일 server-start ───────────────────
+(defn hive-start []
+  ;; registry: 빈 상태로 시작 (서비스는 create 시 등록)
+  (registry-init {"services" [] "cleanup_interval_ms" 10000})
+  ;; event-bus
+  (bus-init {"cap" 1000 "log_path" "/tmp/hive-data/events.jsonl"})
+  ;; pm: 프로세스 감시 루프 (config 의 processes 기동 + watchdog)
+  (pm-start-all PM-CONFIG)
+  (println (str "[Hive] 합성 오케스트레이터 — http://localhost:" PORT))
+  (println "[Hive]   pm(생명주기) + registry(디스커버리) + event-bus(이벤트) in-process")
+  (server-start PORT))
+
+(hive-start)
