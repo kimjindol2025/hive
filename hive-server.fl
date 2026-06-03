@@ -65,6 +65,8 @@
   (bus-init {"cap" 1000 "log_path" "/tmp/hive-data/events.jsonl"})
   ;; pm: 프로세스 감시 루프 (config 의 processes 기동 + watchdog)
   (pm-start-all PM-CONFIG)
+  ;; registry heartbeat: TTL(60s) < 갱신주기 여유 3배 → 20s 마다 재등록
+  (fl-set-interval 20000 "hive-heartbeat!")
   (println (str "[Hive] 합성 오케스트레이터 — http://localhost:" PORT))
   (println "[Hive]   pm(생명주기) + registry(디스커버리) + event-bus(이벤트) in-process")
   (server-start PORT))

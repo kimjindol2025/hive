@@ -93,6 +93,22 @@
         (bus-publish! "service.deleted" "hive" {"name" name})
         {"ok" true "deleted" name}))))
 
+;; ── registry heartbeat: healthy 관리 서비스 TTL 갱신 ────────────────
+;; pm 은 registry 에 의존하지 않는다(독립). heartbeat 는 hive 레벨 책임.
+;; ok/restarting 상태만 재등록(idempotent·자가치유) → down/max 는 TTL 만료로
+;; registry 에서 자연 탈락(= registry 는 "현재 서비스 가능" 집합).
+;; fl-set-interval 타겟(문자열로 호출되므로 전역 defn).
+(defn hive-heartbeat! []
+  (let [state @pm-state
+        procs (get state :procs)
+        stats (get state :stats)]
+    (doseq [p procs]
+      (let [name (get p "name")
+            st   (get (get stats name) :status)]
+        (when (or (= st "ok") (= st "restarting"))
+          (registry-register! name "localhost" (hive-svc-port p) 60000
+            {"tier" (or (get p "tier") 2) "managed_by" "hive"}))))))
+
 ;; ── 통합 목록: pm 상태 + registry 등록 여부 교차 ────────────────────
 (defn hive-service-list []
   (let [state @pm-state
